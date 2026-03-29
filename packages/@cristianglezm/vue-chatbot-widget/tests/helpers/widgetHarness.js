@@ -5,7 +5,7 @@ import { FakeWorker } from './FakeWorker';
 
 // the small ui components are the markup of the options: a test that mounts the widget with shallowMount renders them (and the row
 // that they are in), and the panels and modals stay stubs
-export const UI_STUBS = { CheckboxField: false, DetailsPanel: false, ModalDialog: false, FieldRow: false, ChatInput: false, TypingIndicator: false, SafeButton: false, ChatMessage: false, MessageActions: false, ReasoningBlock: false, AudioPlayer: false, WidgetToolbar: false, ToolSteps: false, UnsafeButton: false };
+export const UI_STUBS = { CheckboxField: false, DetailsPanel: false, ModalDialog: false, FieldRow: false, ChatInput: false, TypingIndicator: false, SafeButton: false, ChatMessage: false, MessageActions: false, ReasoningBlock: false, AudioPlayer: false, WidgetToolbar: false, ToolSteps: false, UnsafeButton: false, PlusMenu: false, FilesPanel: false };
 
 export const OPTIONS_KEY = 'chatbotWidget#Options';
 
@@ -92,7 +92,7 @@ export const useWidgetHarness = () => {
     };
     h.open = (wrapper) => wrapper.find('.drop-menu').trigger('click');
     h.type = (wrapper, text) => wrapper.find('textarea').setValue(text);
-    h.send = (wrapper) => wrapper.find('.chat-buttons button').trigger('click');
+    h.send = (wrapper) => wrapper.find('[aria-label="Send"]').trigger('click');
     h.sent = (worker, ...jobTypes) => worker.posted.filter((m) => jobTypes.includes(m.jobType));
     h.bubbles = (wrapper) => wrapper.findAll('.message-bubble').map((b) => b.text());
     h.busy = (wrapper) => wrapper.find('textarea').element.disabled;

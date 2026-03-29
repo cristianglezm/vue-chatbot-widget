@@ -52,7 +52,7 @@ describe('ChatBotWidget', () => {
     };
     const open = (wrapper) => wrapper.find('.drop-menu').trigger('click');
     const type = (wrapper, text) => wrapper.find('textarea').setValue(text);
-    const send = (wrapper) => wrapper.find('.chat-buttons button').trigger('click');
+    const send = (wrapper) => wrapper.find('[aria-label="Send"]').trigger('click');
     const sent = (worker, ...jobTypes) => worker.posted.filter((m) => jobTypes.includes(m.jobType));
     const bubbles = (wrapper) => wrapper.findAll('.message-bubble').map((b) => b.text());
 
@@ -219,7 +219,7 @@ describe('ChatBotWidget', () => {
             await type(wrapper, 'hello');
             await send(wrapper);
             expect(wrapper.find('textarea').element.disabled).toBe(true);
-            expect(wrapper.find('.chat-buttons button').element.disabled).toBe(true);
+            expect(wrapper.find('[aria-label="Send"]').element.disabled).toBe(true);
             expect(wrapper.find('.bouncing-dots').exists()).toBe(true);
         });
 

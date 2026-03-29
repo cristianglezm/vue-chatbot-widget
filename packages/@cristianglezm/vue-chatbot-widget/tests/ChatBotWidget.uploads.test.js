@@ -137,4 +137,71 @@ describe('ChatBotWidget with files that were added', () => {
         ]);
         expect(store.files).toEqual([]);
     });
+
+    describe('the + menu', () => {
+        const plus = (wrapper) => wrapper.find('[aria-label="More options"]');
+        const pick = async (wrapper, ...files) => {
+            const input = wrapper.find('input[type="file"]');
+            Object.defineProperty(input.element, 'files', { value: files, configurable: true });
+            await input.trigger('change');
+        };
+        const names = (wrapper) => wrapper.findAll('li').map((li) => li.find('span').text());
+
+        it('is opened and closed by its button, Escape and a press outside, not by one inside', async () => {
+            const wrapper = await mounted(await uploads(), { attachTo: document.body });
+            const panel = () => wrapper.find('.plus-panel').exists();
+            const press = async (element) => { element.dispatchEvent(new Event('pointerdown', { bubbles: true })); await nextTick(); };
+            expect(panel()).toBe(false);
+            await plus(wrapper).trigger('click');
+            expect([panel(), plus(wrapper).attributes('aria-expanded')]).toEqual([true, 'true']);
+            await press(wrapper.find('[data-testid="add-files"]').element);
+            expect(panel()).toBe(true);
+            await press(document.body);
+            expect(panel()).toBe(false);
+            await plus(wrapper).trigger('click');
+            await plus(wrapper).trigger('keydown', { key: 'Escape' });
+            expect(panel()).toBe(false);
+            await plus(wrapper).trigger('click');
+            await plus(wrapper).trigger('click');
+            expect(panel()).toBe(false);
+        });
+
+        it('adds the files that are picked, embeds them at once, and removes one', async () => {
+            const store = await uploads();
+            const wrapper = await mounted(store);
+            await plus(wrapper).trigger('click');
+            expect(wrapper.text()).toContain('up to 1 MB');
+            const open = vi.spyOn(wrapper.find('input[type="file"]').element, 'click');
+            await wrapper.find('[data-testid="add-files"]').trigger('click');
+            expect(open).toHaveBeenCalledOnce();
+
+            await pick(wrapper, file('a.md', 'weather'), file('b.pdf', 'x'), file('c.txt', 'cook'));
+            await vi.waitFor(() => expect(names(wrapper)).toEqual(['a.md', 'c.txt']));
+            expect(h.errorStore.getErrors).toEqual([expect.stringContaining('b.pdf')]);
+            expect(await h.embed(aboutWeather)).toEqual([['weather', 'cook']]);
+
+            await wrapper.find('[aria-label="Remove a.md"]').trigger('click');
+            await vi.waitFor(() => expect(names(wrapper)).toEqual(['c.txt']));
+        });
+
+        it('embeds nothing when nothing was added', async () => {
+            const wrapper = await mounted(await uploads());
+            await plus(wrapper).trigger('click');
+            await pick(wrapper, file('b.pdf', 'x'));
+            await vi.waitFor(() => expect(h.errorStore.getErrors).toHaveLength(1));
+            expect(await h.embed()).toEqual([]);
+        });
+
+        it.each([
+            ['a model and embeddings in the browser', true, true, false],
+            ['a chat server', false, true, true],
+            ['an embeddings server', true, false, true],
+        ])('says whether the text goes to a server, with %s', async (_what, chatLocal, embeddingsLocal, told) => {
+            const wrapper = await mounted(await uploads(), { load: false });
+            h.chatStore.isLocal = chatLocal;
+            h.embeddingStore.isLocal = embeddingsLocal;
+            await plus(wrapper).trigger('click');
+            expect(wrapper.text().includes('sent to your server')).toBe(told);
+        });
+    });
 });

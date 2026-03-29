@@ -14,6 +14,7 @@ import ToolTip from './components/ToolTip.vue';
 
 import { useChatBotStore } from './stores/ChatBotStore';
 import { useEmbeddingStore } from './stores/EmbeddingStore';
+import { useUploadStore } from './stores/UploadStore';
 import { useErrorStore } from './stores/ErrorStore';
 import { useKokoroStore } from './stores/KokoroStore';
 import { useVectorStore } from './stores/vectorStore';
@@ -37,6 +38,7 @@ export {
   ToolTip,
   useChatBotStore,
   useEmbeddingStore,
+  useUploadStore,
   useErrorStore,
   useKokoroStore,
   useVectorStore,

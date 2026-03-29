@@ -35,7 +35,16 @@
           </ChatMessage>
         </div>
         <ToolSteps v-if="ChatBotStore.toolStep" :step="ChatBotStore.toolStep" :max="ChatBotStore.maxToolRounds" @stop="ChatBotStore.stopTools()" />
-        <ChatInput v-model="chat.message" :busy="isBusy" @send="sendMessage()" />
+        <ChatInput v-model="chat.message" :busy="isBusy" @send="sendMessage()">
+          <template #extras>
+            <PlusMenu>
+              <FilesPanel
+                :sent-to-server="!ChatBotStore.isLocal || (data.options.useEmbeddings && !EmbeddingStore.isLocal)"
+                @added="prepareEmbeddings()"
+              />
+            </PlusMenu>
+          </template>
+        </ChatInput>
       </div>
       <ModalDialog
         id="ChatBot-dialog-options" ref="optionsDialog" title="Options" closable size="fit"
@@ -263,6 +272,8 @@ import { useRetrieval } from '../composables/useRetrieval';
 import EmbeddingOptions from './EmbeddingOptions.vue';
 import NumberField from './ui/NumberField.vue';
 import ToolSteps from './ToolSteps.vue';
+import PlusMenu from './PlusMenu.vue';
+import FilesPanel from './FilesPanel.vue';
 import { useWidgetPlacement } from '../composables/useWidgetPlacement';
 import SwitchPanel from './SwitchPanel.vue';
 import ChatBotModelOptions from './ChatBotModelOptions.vue';
