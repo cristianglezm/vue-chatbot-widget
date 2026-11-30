@@ -1,0 +1,80 @@
+/**
+ * The shapes that the main thread and the workers share. Nothing here has logic: it says what travels.
+ * The names are the ones on the wire, which is why `api_key`, `top_k` and `chat_template` are not camel case.
+ */
+
+/** What a person says (`user`), what the model says (`assistant`) and the instructions (`system`). The `info` messages
+ * of the widget are for the person only and never reach a worker. */
+export type Role = 'system' | 'user' | 'assistant';
+
+/** A message as the model gets it: the role and the text, nothing else. */
+export interface WireMessage {
+    role: Role;
+    content: string;
+}
+
+/** One parameter of a tool, as the application describes it. */
+export interface ToolParameter {
+    type: string;
+    description?: string;
+    required?: boolean;
+    enum?: string[];
+}
+
+/** A function that the application lets the model call. */
+export interface Tool {
+    name: string;
+    description: string;
+    parameters?: Record<string, ToolParameter>;
+}
+
+/** A page of the application's help that the model can ask for by its title. */
+export interface ChatDocument {
+    title: string;
+    content: string;
+}
+
+/** What is embedded and why: the message of the person, a document (by its title) or a tool (by its description). */
+export type EmbeddingKind = 'user' | 'document' | 'tool';
+
+/** How a local model is loaded. `host` is where its files come from (`huggingface`, or `localhost` for the files of the application). */
+export interface ModelOptions {
+    host: string;
+    model: string;
+    device: string;
+    dtype: string;
+}
+
+/** A local voice also says which voice it speaks with. */
+export interface SpeechModelOptions extends ModelOptions {
+    voice: string;
+}
+
+/** The server of a remote chat model (llama.cpp's, OpenAI's, ...) and how it is asked to sample. */
+export interface RemoteChatOptions {
+    url: string;
+    api_key: string;
+    model: string;
+    max_tokens: number;
+    top_k: number;
+    top_p: number;
+    min_p: number;
+    temperature: number;
+}
+
+/** The server of a remote voice. */
+export interface RemoteSpeechOptions {
+    url: string;
+    api_key: string;
+    model: string;
+    voice: string;
+}
+
+/**
+ * What the progress modal is told while a model downloads: a file starts (`init`), moves (`update`) or everything ends (`finish`),
+ * also when the load failed.
+ */
+export type ProgressEvent =
+    | { status: 'init'; name: string; progress: number; total: number }
+    | { status: 'update'; name: string; progress: number }
+    | { status: 'finish' };

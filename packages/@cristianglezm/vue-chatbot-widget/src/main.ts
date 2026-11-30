@@ -39,6 +39,11 @@ export {
   initStores,
 };
 export type { ChatBotPluginOptions, ChatBotWorkers, WorkerFactory };
+// what travels between the widget and its workers: the types for those who build a worker or an executor
+export type {
+  Role, WireMessage, ToolParameter, Tool, ChatDocument, EmbeddingKind, ModelOptions, SpeechModelOptions,
+  RemoteChatOptions, RemoteSpeechOptions, ProgressEvent, ChatJob, ChatEvent, LocalChatResult, SpeechJob, SpeechEvent,
+} from './protocol';
 
 import { createPinia } from 'pinia';
 

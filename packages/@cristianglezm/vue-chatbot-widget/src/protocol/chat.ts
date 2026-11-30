@@ -1,0 +1,56 @@
+import type {
+    ChatDocument, EmbeddingKind, ModelOptions, ProgressEvent, RemoteChatOptions, Tool, WireMessage,
+} from './types';
+
+/** What goes with a request to answer: the conversation and what the model may use. `null` when the application gives none. */
+interface ChatRequest {
+    messages: WireMessage[];
+    tools: Tool[] | null;
+    documents: ChatDocument[] | null;
+    chat_template: string | null;
+}
+
+/**
+ * What the main thread asks of the chat worker. The ones that start with `r` are answered by a server (`remoteOptions`),
+ * the others by the model that the worker loaded.
+ */
+export type ChatJob =
+    | { jobType: 'loadModel'; modelOptions: ModelOptions; force?: boolean }
+    | { jobType: 'reset' }
+    | ({ jobType: 'chat' | 'streaming' } & ChatRequest)
+    | ({ jobType: 'rChat' | 'rStreaming'; remoteOptions: RemoteChatOptions } & ChatRequest)
+    | { jobType: 'embeddings'; type: EmbeddingKind; texts: string[] }
+    | { jobType: 'rEmbeddings'; type: EmbeddingKind; texts: string[]; remoteOptions: RemoteChatOptions };
+
+/** What a local model answers: the whole conversation, with its answer as the last message. */
+export type LocalChatResult = Array<{ generated_text: WireMessage[] }>;
+
+/**
+ * What the chat worker says. A request to answer ends with `response` (a server answers with the text, a local model with
+ * {@link LocalChatResult}) and then `done`; a streaming one sends `streaming` with the text so far before. The embeddings come one
+ * text at a time. `error` carries whatever was thrown.
+ */
+export type ChatEvent =
+    | { jobType: 'updateBtnTitle'; eventName: string; event: string }
+    | { jobType: 'updateProgressBar'; eventName: string; event: ProgressEvent }
+    | { jobType: 'error'; error: unknown }
+    | { jobType: 'response'; response: LocalChatResult | string }
+    | { jobType: 'streaming'; response: string }
+    | { jobType: 'embeddings'; type: EmbeddingKind; text: string; embeddings: number[] }
+    | { jobType: 'done' };
+
+/** Every job that the chat worker takes, so that a test can say that the worker takes exactly these. */
+export const CHAT_JOBS = [
+    'loadModel', 'reset', 'chat', 'streaming', 'rChat', 'rStreaming', 'embeddings', 'rEmbeddings',
+] as const satisfies readonly ChatJob['jobType'][];
+
+/** What each thing that the chat worker says carries besides its `jobType`. */
+export const CHAT_EVENT_FIELDS = {
+    updateBtnTitle: ['eventName', 'event'],
+    updateProgressBar: ['eventName', 'event'],
+    error: ['error'],
+    response: ['response'],
+    streaming: ['response'],
+    embeddings: ['type', 'text', 'embeddings'],
+    done: [],
+} as const satisfies { [K in ChatEvent['jobType']]: readonly (keyof Omit<Extract<ChatEvent, { jobType: K }>, 'jobType'>)[] };
