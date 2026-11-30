@@ -154,8 +154,46 @@ describe('ChatBotStore: what is sent to the worker', () => {
         expect(store.isModelLoaded).toBe(true);
     });
 
-    // todo: the worker also gets `id` (and `hover`, which the template writes on the message), the wire format is not defined
-    it.todo('only { role, content } of each message goes to the worker');
+    // what the widget keeps on a message (its id, `hover` that the template writes, the embeddings of the text) is not for the model:
+    // it spends the context, and a template that prints a message can print it
+    describe('a message goes to the worker as { role, content } and nothing else', () => {
+        const withExtras = async () => {
+            const ctx = await setup();
+            ctx.store.chatHistory.push(
+                { id: 1, role: 'user', content: 'u1', hover: true, embeddings: [0.1, 0.2] },
+                { id: 2, role: 'info', content: 'i1', hover: false },
+                { id: 3, role: 'assistant', content: 'a1', hover: false },
+                { id: 4, role: 'user', content: 'u2' },
+            );
+            return ctx;
+        };
+        const remote = (ask) => async (store) => { store.isLocal = false; await ask(store); };
+        const chat = (store) => store.requestChat({});
+        const streaming = (store) => store.requestStreamingChat({});
+        const regenerate = (store) => store.requestRegenerate(4, {});
+        it.each([
+            ['chat', chat, ['u1', 'a1', 'u2']],
+            ['chat on a server', remote(chat), ['u1', 'a1', 'u2']],
+            ['streaming', streaming, ['u1', 'a1', 'u2']],
+            ['streaming on a server', remote(streaming), ['u1', 'a1', 'u2']],
+            ['regenerate', regenerate, ['u1', 'a1']],
+            ['regenerate on a server', remote(regenerate), ['u1', 'a1']],
+        ])('%s', async (_name, ask, texts) => {
+            const { store, worker } = await withExtras();
+            await ask(store);
+            const sent = worker.posted[0].messages;
+            expect(sent.map((m) => m.content)).toEqual(texts);
+            for(const message of sent){
+                expect(Object.keys(message).sort()).toEqual(['content', 'role']);
+            }
+        });
+
+        it('the history keeps what the widget put on its messages', async () => {
+            const { store } = await withExtras();
+            await store.requestChat({});
+            expect(store.chatHistory[0]).toMatchObject({ id: 1, hover: true, embeddings: [0.1, 0.2] });
+        });
+    });
 });
 
 describe('ChatBotStore: regenerate', () => {

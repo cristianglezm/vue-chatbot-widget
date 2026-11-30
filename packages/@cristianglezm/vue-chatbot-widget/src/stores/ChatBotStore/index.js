@@ -94,6 +94,10 @@ wm.onResponse('chatbot', (data) => {
     }
 });
 
+// What the model gets of a message is its role and its text. The widget keeps more on a message (its id, `hover` that the
+// template writes, the embeddings of the text), and none of it is for the model: it spends the context and a template can print it.
+// It is a copy, so what the worker does with it does not touch the history.
+const toWire = (messages) => messages.map(({ role, content }) => ({ role, content }));
 export const STORAGE_KEY_CHATBOT_MODEL_OPTIONS = "FlowerEvolverChatBotModelOptions";
 export const STORAGE_KEY_CHATBOT_REMOTE_OPTIONS = "FlowerEvolverChatBotRemoteOptions";
 export const STORAGE_KEY_CHATBOT_IS_LOCAL = "FlowerEvolverChatBotIsLocal";
@@ -172,7 +176,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             if(this.isLocal){
                 this.wm.sendRequest('chatbot', {
                     jobType: "chat",
-                    messages: structuredClone(toRaw(filteredInfoChat)),
+                    messages: toWire(filteredInfoChat),
                     chat_template,
                     tools,
                     documents
@@ -180,7 +184,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             }else{
                 this.wm.sendRequest('chatbot', {
                     jobType: "rChat",
-                    messages: structuredClone(toRaw(filteredInfoChat)),
+                    messages: toWire(filteredInfoChat),
                     remoteOptions: structuredClone(toRaw(this.remoteOptions)),
                     chat_template,
                     tools,
@@ -193,7 +197,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             if(this.isLocal){
                 this.wm.sendRequest('chatbot', {
                     jobType: "streaming",
-                    messages: structuredClone(toRaw(filteredInfoChat)),
+                    messages: toWire(filteredInfoChat),
                     chat_template,
                     tools,
                     documents
@@ -201,7 +205,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             }else{
                 this.wm.sendRequest('chatbot', {
                     jobType: "rStreaming",
-                    messages: structuredClone(toRaw(filteredInfoChat)),
+                    messages: toWire(filteredInfoChat),
                     remoteOptions: structuredClone(toRaw(this.remoteOptions)),
                     chat_template,
                     tools,
@@ -232,7 +236,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             if(this.isLocal){
                 this.wm.sendRequest('chatbot', {
                     jobType: "streaming",
-                    messages: structuredClone(filteredChat),
+                    messages: toWire(filteredChat),
                     chat_template,
                     tools,
                     documents
@@ -240,7 +244,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             }else{
                 this.wm.sendRequest('chatbot', {
                     jobType: "rStreaming",
-                    messages: structuredClone(filteredChat),
+                    messages: toWire(filteredChat),
                     remoteOptions: structuredClone(toRaw(this.remoteOptions)),
                     chat_template,
                     tools,
