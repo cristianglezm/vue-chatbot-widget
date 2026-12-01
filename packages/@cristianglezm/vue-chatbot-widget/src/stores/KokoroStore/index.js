@@ -1,3 +1,5 @@
+import { loadFlag, loadOptions } from '../../repositories/storage';
+import { defaultSpeechModelOptions, defaultRemoteSpeechOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
 import { defineStore } from 'pinia';
 import WorkerManager from '../WorkerManager';
@@ -79,21 +81,10 @@ export const useKokoroStore = defineStore('KokoroStore', {
         wm,
         channel,
         isModelLoaded: false,
-        isLocal: JSON.parse(localStorage.getItem(STORAGE_KEY_KOKORO_IS_LOCAL) || JSON.stringify(true)),
-        modelOptions: JSON.parse(localStorage.getItem(STORAGE_KEY_KOKORO_MODEL_OPTIONS) || JSON.stringify({
-            host: "huggingface",
-            model: "onnx-community/Kokoro-82M-v1.0-ONNX",
-            device: "CPU",
-            dtype: "q8",
-            voice: "af_bella"
-        })),
+        isLocal: loadFlag(STORAGE_KEY_KOKORO_IS_LOCAL, true),
+        modelOptions: loadOptions(STORAGE_KEY_KOKORO_MODEL_OPTIONS, defaultSpeechModelOptions()),
         oldModelOptions: null,
-        remoteOptions: JSON.parse(localStorage.getItem(STORAGE_KEY_KOKORO_REMOTE_OPTIONS) || JSON.stringify({
-            url: "http://localhost:8880",
-            api_key: "sk-no-key-required",
-            model: "kokoro",
-            voice: "af_bella"
-        })),
+        remoteOptions: loadOptions(STORAGE_KEY_KOKORO_REMOTE_OPTIONS, defaultRemoteSpeechOptions()),
         audios: new Map(),
         pendingChunks: []
     }),

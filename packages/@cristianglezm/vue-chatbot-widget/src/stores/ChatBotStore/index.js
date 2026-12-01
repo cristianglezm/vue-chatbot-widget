@@ -1,3 +1,5 @@
+import { loadFlag, loadOptions } from '../../repositories/storage';
+import { defaultChatModelOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
 import { defineStore } from 'pinia';
 import WorkerManager from '../WorkerManager';
@@ -107,24 +109,10 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         wm,
         channel,
         isModelLoaded: false,
-        isLocal: JSON.parse(localStorage.getItem(STORAGE_KEY_CHATBOT_IS_LOCAL) || JSON.stringify(true)),
-        modelOptions: JSON.parse(localStorage.getItem(STORAGE_KEY_CHATBOT_MODEL_OPTIONS) || JSON.stringify({
-            host: "huggingface",
-            model: "HuggingFaceTB/SmolLM2-135M-Instruct",
-            device: "CPU",
-            dtype: "q4"
-        })),
+        isLocal: loadFlag(STORAGE_KEY_CHATBOT_IS_LOCAL, true),
+        modelOptions: loadOptions(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, defaultChatModelOptions()),
         oldModelOptions: null,
-        remoteOptions: JSON.parse(localStorage.getItem(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS) || JSON.stringify({
-            url: "http://localhost:8080",
-            api_key: "sk-no-key-required",
-            model: "HuggingFaceTB/SmolLM2-135M-Instruct",
-            max_tokens: 256,
-            top_k: 40,
-            top_p: 0.95,
-            min_p: 0.05,
-            temperature: 0.8
-        })),
+        remoteOptions: loadOptions(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, defaultRemoteChatOptions()),
         chatHistory: [],
         executor: (content) => { return {textForUser: [content], infoForUser: [], commandsToConfirm: []}; }
     }),

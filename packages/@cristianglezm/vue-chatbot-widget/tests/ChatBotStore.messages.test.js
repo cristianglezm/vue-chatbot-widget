@@ -269,6 +269,53 @@ describe('ChatBotStore: saved options (localStorage)', () => {
         expect(store.remoteOptions.url).toBe('http://srv');
     });
 
+    const DEFAULT_MODEL = { host: 'huggingface', model: 'HuggingFaceTB/SmolLM2-135M-Instruct', device: 'CPU', dtype: 'q4' };
+    const DEFAULT_REMOTE = {
+        url: 'http://localhost:8080', api_key: 'sk-no-key-required', model: 'HuggingFaceTB/SmolLM2-135M-Instruct',
+        max_tokens: 256, top_k: 40, top_p: 0.95, min_p: 0.05, temperature: 0.8,
+    };
+
+    it('a field that the saved options do not have is the default one (an older save, from before the field existed)', async () => {
+        localStorage.setItem(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, JSON.stringify({ model: 'm' }));
+        localStorage.setItem(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, JSON.stringify({ url: 'http://srv', temperature: 0 }));
+        const { store } = await setup();
+        expect(store.modelOptions).toEqual({ ...DEFAULT_MODEL, model: 'm' });
+        // 0 is a value that was saved, not a missing one
+        expect(store.remoteOptions).toEqual({ ...DEFAULT_REMOTE, url: 'http://srv', temperature: 0 });
+    });
+
+    it.each([['not json', '{nope'], ['null', 'null'], ['a number', '7'], ['a list', '[1,2]'], ['a text', '"x"']])(
+        'options that were saved as %s are the defaults, the store is created', async (_name, saved) => {
+            localStorage.setItem(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, saved);
+            localStorage.setItem(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, saved);
+            localStorage.setItem(STORAGE_KEY_CHATBOT_IS_LOCAL, saved === 'null' ? 'null' : saved);
+            const { store } = await setup();
+            expect(store.modelOptions).toEqual(DEFAULT_MODEL);
+            expect(store.remoteOptions).toEqual(DEFAULT_REMOTE);
+            expect(store.isLocal).toBe(true);
+        });
+
+    it('a browser that does not let the page read its storage gets the defaults', async () => {
+        const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+        try {
+            const { store } = await setup();
+            expect(store.modelOptions).toEqual(DEFAULT_MODEL);
+            expect(store.remoteOptions).toEqual(DEFAULT_REMOTE);
+            expect(store.isLocal).toBe(true);
+        } finally {
+            read.mockRestore();
+        }
+    });
+
+    it('two stores do not share the defaults: changing the options of one is not seen by the next', async () => {
+        const first = await setup();
+        first.store.remoteOptions.top_k = 1;
+        first.store.modelOptions.dtype = 'fp16';
+        const second = await setup();
+        expect(second.store.remoteOptions.top_k).toBe(40);
+        expect(second.store.modelOptions.dtype).toBe('q4');
+    });
+
     it('save* write them, and the next store reads them back', async () => {
         const first = await setup();
         first.store.isLocal = false;
@@ -304,6 +351,4 @@ describe('ChatBotStore: saved options (localStorage)', () => {
         }
     });
 
-    // todo: JSON.parse runs while the store is created, a corrupt value breaks the whole widget until the storage is cleared
-    it.todo('starts with the defaults when the saved value is corrupt');
 });

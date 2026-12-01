@@ -47,6 +47,49 @@ describe('KokoroStore: saved options (localStorage)', () => {
         expect(store.remoteOptions.url).toBe('http://srv');
     });
 
+    const DEFAULT_MODEL = { host: 'huggingface', model: 'onnx-community/Kokoro-82M-v1.0-ONNX', device: 'CPU', dtype: 'q8', voice: 'af_bella' };
+    const DEFAULT_REMOTE = { url: 'http://localhost:8880', api_key: 'sk-no-key-required', model: 'kokoro', voice: 'af_bella' };
+
+    it('a field that the saved options do not have is the default one (an older save, from before the field existed)', async () => {
+        localStorage.setItem(STORAGE_KEY_KOKORO_MODEL_OPTIONS, JSON.stringify({ voice: 'am_adam' }));
+        localStorage.setItem(STORAGE_KEY_KOKORO_REMOTE_OPTIONS, JSON.stringify({ url: 'http://srv' }));
+        const { store } = await setup();
+        expect(store.modelOptions).toEqual({ ...DEFAULT_MODEL, voice: 'am_adam' });
+        expect(store.remoteOptions).toEqual({ ...DEFAULT_REMOTE, url: 'http://srv' });
+    });
+
+    it.each([['not json', '{nope'], ['null', 'null'], ['a number', '7'], ['a list', '[1,2]'], ['a text', '"x"']])(
+        'options that were saved as %s are the defaults, the store is created', async (_name, saved) => {
+            localStorage.setItem(STORAGE_KEY_KOKORO_MODEL_OPTIONS, saved);
+            localStorage.setItem(STORAGE_KEY_KOKORO_REMOTE_OPTIONS, saved);
+            localStorage.setItem(STORAGE_KEY_KOKORO_IS_LOCAL, saved);
+            const { store } = await setup();
+            expect(store.modelOptions).toEqual(DEFAULT_MODEL);
+            expect(store.remoteOptions).toEqual(DEFAULT_REMOTE);
+            expect(store.isLocal).toBe(true);
+        });
+
+    it('a browser that does not let the page read its storage gets the defaults', async () => {
+        const read = vi.spyOn(Storage.prototype, 'getItem').mockImplementation(() => { throw new Error('denied'); });
+        try {
+            const { store } = await setup();
+            expect(store.modelOptions).toEqual(DEFAULT_MODEL);
+            expect(store.remoteOptions).toEqual(DEFAULT_REMOTE);
+            expect(store.isLocal).toBe(true);
+        } finally {
+            read.mockRestore();
+        }
+    });
+
+    it('two stores do not share the defaults: changing the options of one is not seen by the next', async () => {
+        const first = await setup();
+        first.store.modelOptions.voice = 'am_adam';
+        first.store.remoteOptions.url = 'http://other';
+        const second = await setup();
+        expect(second.store.modelOptions.voice).toBe('af_bella');
+        expect(second.store.remoteOptions.url).toBe('http://localhost:8880');
+    });
+
     it('save* write them, and the next store reads them back', async () => {
         const first = await setup();
         first.store.isLocal = false;
@@ -76,7 +119,6 @@ describe('KokoroStore: saved options (localStorage)', () => {
         }
     });
 
-    it.todo('starts with the defaults when the saved value is corrupt');
 });
 
 describe('KokoroStore: the audio cache', () => {

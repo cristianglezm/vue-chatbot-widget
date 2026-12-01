@@ -5,6 +5,7 @@ import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
 import { HfInference } from '@huggingface/inference';
+import { defaultRemoteChatOptions } from '../../protocol/defaults';
 import { Template } from "@huggingface/jinja";
 
 export const CACHE_KEY = 'fe-chatbot-cache';
@@ -182,11 +183,9 @@ const injectSystemMessageWithToolsAndDocuments  = (messages, chat_template, tool
  * @param {String} [options.chat_template=null] - Template string to format the chat. (@huggingface/jinja)
  * @returns {String} - response of llm
  */
-export const rStreamingChat = async (messages, callback, 
-                                    { url= "http://localhost:8080", api_key = "sk-no-key-required", 
-                                    max_tokens = 256, temperature = 0.4, min_p = 0.05, top_p=0.95, top_k = 1, 
-                                    model="HuggingFaceTB/SmolLM2-135M-Instruct" }, 
+export const rStreamingChat = async (messages, callback, remoteOptions,
                                     {tools = null, documents = null, chat_template = null }) => {
+    const { url, api_key, max_tokens, temperature, min_p, top_p, top_k, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
     const hf = new HfInference(api_key).endpoint(url);
     let out = "";
     let conversations = injectSystemMessageWithToolsAndDocuments(messages, chat_template, tools, documents);
@@ -273,10 +272,9 @@ export const streamingChat = async (messages, callback, {tools = null, documents
  * @param {String} [options.chat_template=null] - Template string to format the chat. (@huggingface/jinja)
  * @returns {String} - response of llm
  */
-export const rChat = async (messages, { url= "http://localhost:8080", api_key = "sk-no-key-required", 
-                            max_tokens = 256, temperature = 0.4, min_p = 0.05, top_p=0.95, top_k = 1, 
-                            model="HuggingFaceTB/SmolLM2-135M-Instruct" }, 
+export const rChat = async (messages, remoteOptions,
                             {tools = null, documents = null, chat_template = null }) => {
+        const { url, api_key, max_tokens, temperature, min_p, top_p, top_k, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
         const hf = new HfInference(api_key).endpoint(url);
         let conversations = injectSystemMessageWithToolsAndDocuments(messages, chat_template, tools, documents);
         let message = (await hf.chatCompletion({
@@ -350,15 +348,12 @@ export const getEmbeddings = async (text) => {
  * @param {String} remoteOptions.model - model to use if supported.
  * @returns {Array<Float32>}
  */
-export const getREmbeddings = async (text, remoteOptions = {
-    url: "http://localhost:8080",
-    api_key: "sk-key-not-needed",
-    model: "HuggingFaceTB/SmolLM2-135M-Instruct",
-    }) => {
-        const fullUrl = remoteOptions.url + "/v1/embeddings";
-        const hf = new HfInference(remoteOptions.api_key).endpoint(fullUrl);
+export const getREmbeddings = async (text, remoteOptions) => {
+        const { url, api_key, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
+        const fullUrl = url + "/v1/embeddings";
+        const hf = new HfInference(api_key).endpoint(fullUrl);
         let response = await hf.request({
-            model: remoteOptions.model,
+            model: model,
             content: text
         });
         let index = response[0].index;

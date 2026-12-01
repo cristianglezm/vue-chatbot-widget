@@ -164,7 +164,15 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
             expect(hf.ctor).toEqual(['sk-no-key-required']);
             expect(hf.endpoints).toEqual(['http://localhost:8080']);
             expect(hf.client.chatCompletion).toHaveBeenCalledWith({
-                model: 'HuggingFaceTB/SmolLM2-135M-Instruct', messages, max_tokens: 256, temperature: 0.4, min_p: 0.05, top_p: 0.95, top_k: 1,
+                model: 'HuggingFaceTB/SmolLM2-135M-Instruct', messages, max_tokens: 256, temperature: 0.8, min_p: 0.05, top_p: 0.95, top_k: 40,
+            });
+        });
+
+        it('completes the options it is given with the defaults that a new store starts with', async () => {
+            completion('hello');
+            await fns.rChat(messages, { temperature: 0 }, {});
+            expect(hf.client.chatCompletion).toHaveBeenCalledWith({
+                model: 'HuggingFaceTB/SmolLM2-135M-Instruct', messages, max_tokens: 256, temperature: 0, min_p: 0.05, top_p: 0.95, top_k: 40,
             });
         });
 
@@ -257,10 +265,19 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
             expect(hf.client.request).toHaveBeenCalledWith({ model: 'm', content: 'some text' });
         });
 
-        it('remote: without options it asks localhost', async () => {
+        it('remote: without options it asks localhost, with the key and the model of a new store', async () => {
             hf.client.request.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
             await fns.getREmbeddings('some text');
             expect(hf.endpoints).toEqual(['http://localhost:8080/v1/embeddings']);
+            expect(hf.ctor).toEqual(['sk-no-key-required']);
+            expect(hf.client.request).toHaveBeenCalledWith({ model: 'HuggingFaceTB/SmolLM2-135M-Instruct', content: 'some text' });
+        });
+
+        it('remote: completes the options it is given with the same defaults', async () => {
+            hf.client.request.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
+            await fns.getREmbeddings('some text', { url: 'http://srv' });
+            expect(hf.endpoints).toEqual(['http://srv/v1/embeddings']);
+            expect(hf.ctor).toEqual(['sk-no-key-required']);
         });
 
         // todo: response[0].embedding[index] reads the shape of the native /embedding of llama.cpp; the OpenAI shape of
