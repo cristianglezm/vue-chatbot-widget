@@ -76,6 +76,27 @@ describe.each(Object.keys(loaders))('%s loader', (name) => {
         expect(env).toMatchObject({ localModelPath: 'http://localhost/', allowLocalModels: true, allowRemoteModels: false });
     });
 
+    // what each loader keeps its files in: the chat model has a cache of its own, the voice one that is shared with the voices
+    const CACHE = { ChatBot: 'fe-chatbot-cache', Kokoro: 'transformers-cache' };
+
+    it('models of the hub are downloaded, and kept in the cache of the loader, not in the one of the browser', async () => {
+        Loader.setModelOptions(options({ host: 'huggingface' }));
+        await Loader.getInstance();
+        expect(env).toMatchObject({
+            useBrowserCache: false, useCustomCache: true, localModelPath: '/models/', allowLocalModels: false, allowRemoteModels: true,
+        });
+        expect(env.customCache.key).toBe(CACHE[name]);
+    });
+
+    it('a host that is local and then the hub: the second load is not left with the first one\'s paths', async () => {
+        Loader.setModelOptions(options({ host: 'localhost' }));
+        await Loader.getInstance();
+        Loader.instance = null;
+        Loader.setModelOptions(options({ host: 'huggingface' }));
+        await Loader.getInstance();
+        expect(env).toMatchObject({ localModelPath: '/models/', allowLocalModels: false, allowRemoteModels: true });
+    });
+
     it('reset forgets the model so the next getInstance loads again', async () => {
         await Loader.getInstance();
         await Loader.reset();

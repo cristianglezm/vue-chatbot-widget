@@ -4,6 +4,7 @@ import { TextStreamer } from '@huggingface/transformers';
 import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
+import { configureModelEnv } from '../../services/modelEnv';
 import { HfInference } from '@huggingface/inference';
 import { defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import { toLocalConfig, toRemoteBody, toServerKind } from '../../protocol/generation';
@@ -46,18 +47,7 @@ export class ChatBot{
      */
     static async getInstance(progress_callback = null){
         if(this.instance === null){
-            env.useBrowserCache = false;
-            env.useCustomCache = true;
-            env.customCache = new ModelCache(CACHE_KEY);
-            if(this.modelOptions.host === 'localhost'){
-                env.localModelPath = 'http://localhost/';
-                env.allowLocalModels = true;
-                env.allowRemoteModels = false;
-            }else{
-                env.localModelPath = '/models/';
-                env.allowLocalModels = false;
-                env.allowRemoteModels = true;
-            }
+            configureModelEnv(env, this.modelOptions.host, new ModelCache(CACHE_KEY));
             const instance = pipeline(this.task, this.modelOptions.model,
             {
                 dtype: this.modelOptions.dtype,

@@ -3,6 +3,7 @@ import { HfInference } from '@huggingface/inference';
 import { defaultRemoteSpeechOptions } from '../../protocol/defaults';
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { ModelCache, isGPUAvailable } from '../AIUtils';
+import { configureModelEnv } from '../../services/modelEnv';
 
 // @todo replace with 'fe-kokoro-cache' when able to use custom cache.
 export const CACHE_KEY = 'transformers-cache';
@@ -44,18 +45,7 @@ export class Kokoro{
      */
     static async getInstance(progress_callback = null){
         if(this.instance === null){
-            env.useBrowserCache = false;
-            env.useCustomCache = true;
-            env.customCache = new ModelCache(CACHE_KEY);
-            if(this.modelOptions.host === 'localhost'){
-                env.localModelPath = 'http://localhost/';
-                env.allowLocalModels = true;
-                env.allowRemoteModels = false;
-            }else{
-                env.localModelPath = '/models/';
-                env.allowLocalModels = false;
-                env.allowRemoteModels = true;
-            }
+            configureModelEnv(env, this.modelOptions.host, new ModelCache(CACHE_KEY));
             const instance = KokoroTTS.from_pretrained(this.modelOptions.model,
             {
                 dtype: this.modelOptions.dtype,
