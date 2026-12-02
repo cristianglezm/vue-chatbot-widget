@@ -43,7 +43,7 @@ export type { ChatBotPluginOptions, ChatBotWorkers, WorkerFactory };
 export type {
   Role, WireMessage, ToolParameter, Tool, ChatDocument, EmbeddingKind, ModelOptions, SpeechModelOptions,
   RemoteChatOptions, RemoteSpeechOptions, ProgressEvent, ChatJob, ChatEvent, LocalChatResult, SpeechJob, SpeechEvent,
-  Backend, GenerationOptions, GenerationKey, OptionGroup, OptionDef,
+  Backend, ServerKind, GenerationOptions, GenerationKey, OptionGroup, OptionDef,
 } from './protocol';
 
 import { createPinia } from 'pinia';

@@ -5,6 +5,7 @@ import {
     STORAGE_KEY_CHATBOT_MODEL_OPTIONS,
     STORAGE_KEY_CHATBOT_REMOTE_OPTIONS,
     STORAGE_KEY_CHATBOT_IS_LOCAL,
+    STORAGE_KEY_CHATBOT_GENERATION_OPTIONS,
 } from '../src/stores/ChatBotStore';
 
 vi.mock('@huggingface/transformers', () => ({ RawAudio: class RawAudio{} }));
@@ -121,6 +122,37 @@ describe('ChatBotStore: what is sent to the worker', () => {
         expect(worker.posted.map((m) => m.jobType)).toEqual(['streaming', 'rStreaming']);
         expect(worker.posted[0].remoteOptions).toBeUndefined();
         expect(worker.posted[1].remoteOptions).toBeDefined();
+    });
+
+    describe('how to generate', () => {
+        const chosen = { max_tokens: 64, temperature: 0.7, top_k: 20, top_p: 0.9, repeat_penalty: 1.2 };
+        const ways = [
+            ['chat', (store) => store.requestChat({}), 'chat'],
+            ['streaming', (store) => store.requestStreamingChat({}), 'streaming'],
+            ['regenerate', async (store) => { await store.addMessage('user', 'u'); await store.addMessage('assistant', 'a'); await store.requestRegenerate(store.getChatHistory[1].id, {}); }, 'streaming'],
+        ];
+
+        it.each(ways)('a model in the browser is told how to generate by %s', async (_name, send, jobType) => {
+            const { store, worker } = await setup();
+            Object.assign(store.generationOptions, chosen);
+            await send(store);
+            expect(worker.posted[0]).toMatchObject({ jobType, generation: chosen });
+        });
+
+        it('what it is sent is a copy: the worker cannot change the options of the store', async () => {
+            const { store, worker } = await setup();
+            await store.requestChat({});
+            worker.posted[0].generation.temperature = 99;
+            expect(store.generationOptions.temperature).toBe(0);
+        });
+
+        it('a server is sent its own options and no generation of the local model', async () => {
+            const { store, worker } = await setup();
+            store.isLocal = false;
+            await store.requestChat({});
+            await store.requestStreamingChat({});
+            expect(worker.posted.map((m) => m.generation)).toEqual([undefined, undefined]);
+        });
     });
 
     it('what the worker receives is a copy, changing it does not touch the history', async () => {
@@ -272,8 +304,9 @@ describe('ChatBotStore: saved options (localStorage)', () => {
     const DEFAULT_MODEL = { host: 'huggingface', model: 'HuggingFaceTB/SmolLM2-135M-Instruct', device: 'CPU', dtype: 'q4' };
     const DEFAULT_REMOTE = {
         url: 'http://localhost:8080', api_key: 'sk-no-key-required', model: 'HuggingFaceTB/SmolLM2-135M-Instruct',
-        max_tokens: 256, top_k: 40, top_p: 0.95, min_p: 0.05, temperature: 0.8,
+        kind: 'llamacpp', max_tokens: 256, top_k: 40, top_p: 0.95, min_p: 0.05, temperature: 0.8,
     };
+    const DEFAULT_GENERATION = { max_tokens: 256, temperature: 0, top_k: 50, top_p: 1, repeat_penalty: 1 };
 
     it('a field that the saved options do not have is the default one (an older save, from before the field existed)', async () => {
         localStorage.setItem(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, JSON.stringify({ model: 'm' }));
@@ -305,6 +338,25 @@ describe('ChatBotStore: saved options (localStorage)', () => {
         } finally {
             read.mockRestore();
         }
+    });
+
+    it('a model in the browser starts greedy, and what is saved over that wins (a 0 is a value)', async () => {
+        expect((await setup()).store.generationOptions).toEqual(DEFAULT_GENERATION);
+        localStorage.setItem(STORAGE_KEY_CHATBOT_GENERATION_OPTIONS, JSON.stringify({ temperature: 0.7, top_k: 0 }));
+        expect((await setup()).store.generationOptions).toEqual({ ...DEFAULT_GENERATION, temperature: 0.7, top_k: 0 });
+    });
+
+    it.each([['not json', '{nope'], ['null', 'null'], ['a list', '[1,2]']])('generation options saved as %s are the defaults', async (_n, saved) => {
+        localStorage.setItem(STORAGE_KEY_CHATBOT_GENERATION_OPTIONS, saved);
+        expect((await setup()).store.generationOptions).toEqual(DEFAULT_GENERATION);
+    });
+
+    it('saveGenerationOptions keeps them, and they are not the server options', async () => {
+        const { store } = await setup();
+        store.generationOptions.temperature = 0.5;
+        await store.saveGenerationOptions();
+        expect(JSON.parse(localStorage.getItem(STORAGE_KEY_CHATBOT_GENERATION_OPTIONS))).toEqual({ ...DEFAULT_GENERATION, temperature: 0.5 });
+        expect(store.remoteOptions.temperature).toBe(0.8);
     });
 
     it('two stores do not share the defaults: changing the options of one is not seen by the next', async () => {

@@ -1,3 +1,5 @@
+import { GENERATION_DEFAULTS } from './generation';
+import type { GenerationOptions } from './generation';
 import type { ModelOptions, RemoteChatOptions, RemoteSpeechOptions, SpeechModelOptions } from './types';
 
 /**
@@ -16,6 +18,7 @@ export const defaultRemoteChatOptions = (): RemoteChatOptions => ({
     url: 'http://localhost:8080',
     api_key: 'sk-no-key-required',
     model: 'HuggingFaceTB/SmolLM2-135M-Instruct',
+    kind: 'llamacpp',
     max_tokens: 256,
     top_k: 40,
     top_p: 0.95,
@@ -37,3 +40,6 @@ export const defaultRemoteSpeechOptions = (): RemoteSpeechOptions => ({
     model: 'kokoro',
     voice: 'af_bella',
 });
+
+/** How a model in the browser starts to generate: greedy, which is what it did before it had options. A copy, as the others. */
+export const defaultLocalGenerationOptions = (): GenerationOptions => ({ ...GENERATION_DEFAULTS.local });

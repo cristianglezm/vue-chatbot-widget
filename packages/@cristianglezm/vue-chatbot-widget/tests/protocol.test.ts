@@ -61,7 +61,7 @@ const fieldsOf = (message: { jobType: string }) => Object.keys(message).filter((
 
 const messages: WireMessage[] = [{ role: 'user', content: 'hi' }];
 const remoteChat: RemoteChatOptions = {
-    url: 'http://srv', api_key: 'k', model: 'm', max_tokens: 256, top_k: 40, top_p: 0.95, min_p: 0.05, temperature: 0.8,
+    url: 'http://srv', api_key: 'k', model: 'm', kind: 'llamacpp', max_tokens: 256, top_k: 40, top_p: 0.95, min_p: 0.05, temperature: 0.8,
 };
 const remoteSpeech: RemoteSpeechOptions = { url: 'http://tts', api_key: 'k', model: 'kokoro', voice: 'af_bella' };
 const chatModel: ModelOptions = { host: 'huggingface', model: 'org/model', device: 'CPU', dtype: 'q4' };
@@ -70,12 +70,13 @@ const speechModel: SpeechModelOptions = { ...chatModel, dtype: 'q8', voice: 'af_
 describe('the chat worker speaks the protocol', () => {
     const w = harness<ChatEvent>('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.js');
     const request = { messages, tools: null, documents: null, chat_template: null };
+    const generation = { max_tokens: 256, temperature: 0 };
     // one job of each kind, as the store sends them
     const jobs: ChatJob[] = [
         { jobType: 'loadModel', modelOptions: chatModel, force: false },
         { jobType: 'reset' },
-        { jobType: 'chat', ...request },
-        { jobType: 'streaming', ...request },
+        { jobType: 'chat', ...request, generation },
+        { jobType: 'streaming', ...request, generation },
         { jobType: 'rChat', ...request, remoteOptions: remoteChat },
         { jobType: 'rStreaming', ...request, remoteOptions: remoteChat },
         { jobType: 'embeddings', type: 'tool', texts: ['a'] },

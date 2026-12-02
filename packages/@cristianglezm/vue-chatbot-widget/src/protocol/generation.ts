@@ -34,6 +34,14 @@ export interface GenerationOptions {
     stop?: string[];
 }
 
+/** The kinds of server a remote model can be: what the widget assumed before it was a setting is `llamacpp`. */
+export type ServerKind = Exclude<Backend, 'local'>;
+export const SERVER_KINDS = ['openai', 'llamacpp'] as const satisfies readonly ServerKind[];
+
+/** The kind that a saved value is: an older save has none and a corrupt one can be anything, and both are llama.cpp. */
+export const toServerKind = (value: unknown): ServerKind =>
+    (SERVER_KINDS as readonly unknown[]).includes(value) ? (value as ServerKind) : 'llamacpp';
+
 export type GenerationKey = keyof GenerationOptions;
 
 export type OptionGroup = 'basic' | 'penalties' | 'output';

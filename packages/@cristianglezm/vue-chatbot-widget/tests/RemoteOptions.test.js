@@ -121,3 +121,31 @@ describe('TTSRemoteOptions: voice', () => {
         tts.unmount(); local.unmount();
     });
 });
+
+describe('LLMRemoteOptions: the kind of server', () => {
+    let store, wrapper;
+    beforeEach(() => {
+        localStorage.clear();
+        setActivePinia(createPinia());
+        store = mods.chatStore();
+        wrapper = mount(mods.LLMRemoteOptions);
+    });
+    afterEach(() => wrapper.unmount());
+
+    it('is llama.cpp by default, and every advanced option can be changed', () => {
+        expect(wrapper.find('#server-kind').element.value).toBe('llamacpp');
+        expect(wrapper.find('#top_k').element.disabled).toBe(false);
+        expect(wrapper.find('#min_p').element.disabled).toBe(false);
+    });
+
+    it('choosing OpenAI saves it, and top k and min p, which it does not take, cannot be changed', async () => {
+        await wrapper.find('#server-kind').setValue('openai');
+        expect(store.remoteOptions.kind).toBe('openai');
+        expect(JSON.parse(localStorage.getItem('FlowerEvolverChatBotRemoteOptions')).kind).toBe('openai');
+        expect(wrapper.find('#top_k').element.disabled).toBe(true);
+        expect(wrapper.find('#min_p').element.disabled).toBe(true);
+        expect(wrapper.find('#top_k').attributes('title')).toMatch(/does not take/);
+        expect(wrapper.find('#temperature').element.disabled).toBe(false);
+        expect(wrapper.find('#top_p').element.disabled).toBe(false);
+    });
+});

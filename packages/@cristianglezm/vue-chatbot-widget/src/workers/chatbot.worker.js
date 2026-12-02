@@ -57,6 +57,8 @@ import { streamingChat } from '../stores/ChatBotStore/ChatBot';
  *   { role: "system", content: "Welcome to the chatbot." }
  * ];
  * 
+ * @param {Object} e.data.generation - How the model in the browser generates (`max_tokens`, `temperature`, `top_k`, `top_p`, `repeat_penalty`),
+ *                                     (only for `"streaming"` and `"chat"` job types).
  * @param {Array} e.data.tools - The list of tools to be used with the model, passed during chat processing (only for `"streaming"`, `"chat"`, `"rChat"` and `"rStreaming"` job types).
  * @param {Array} e.data.documents - A list of documents to provide context to the chat (only for `"streaming"`, `"chat"`, `"rChat"` and `"rStreaming"` job types).
  * @param {String} e.data.chat_template - A template for the chat context (only for `"streaming"`, `"chat"`, `"rChat"` and `"rStreaming"` job types).
@@ -208,7 +210,7 @@ const streaming = async (e) => {
         jobType:"streaming",
         response: text
       });
-    }, {tools, documents, chat_template});
+    }, {tools, documents, chat_template, generation: e.data.generation});
     self.postMessage({
         jobType: "response",
         response: response
@@ -237,7 +239,7 @@ const _chat = async (e) => {
     const tools = e.data.tools;
     const documents = e.data.documents;
     const chat_template = e.data.chat_template;
-    let response = await chat(messages, {tools, documents, chat_template});
+    let response = await chat(messages, {tools, documents, chat_template, generation: e.data.generation});
     self.postMessage({
         jobType: "response",
         response: response

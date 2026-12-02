@@ -3,6 +3,8 @@
  * The names are the ones on the wire, which is why `api_key`, `top_k` and `chat_template` are not camel case.
  */
 
+import type { GenerationOptions, ServerKind } from './generation';
+
 /** What a person says (`user`), what the model says (`assistant`) and the instructions (`system`). The `info` messages
  * of the widget are for the person only and never reach a worker. */
 export type Role = 'system' | 'user' | 'assistant';
@@ -51,15 +53,12 @@ export interface SpeechModelOptions extends ModelOptions {
 }
 
 /** The server of a remote chat model (llama.cpp's, OpenAI's, ...) and how it is asked to sample. */
-export interface RemoteChatOptions {
+export interface RemoteChatOptions extends GenerationOptions {
     url: string;
     api_key: string;
     model: string;
-    max_tokens: number;
-    top_k: number;
-    top_p: number;
-    min_p: number;
-    temperature: number;
+    /** What the server is, which says what it is sent. An older save has none: it is llama.cpp. */
+    kind?: ServerKind;
 }
 
 /** The server of a remote voice. */

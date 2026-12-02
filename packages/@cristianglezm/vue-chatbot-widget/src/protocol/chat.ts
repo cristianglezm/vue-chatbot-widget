@@ -1,3 +1,4 @@
+import type { GenerationOptions } from './generation';
 import type {
     ChatDocument, EmbeddingKind, ModelOptions, ProgressEvent, RemoteChatOptions, Tool, WireMessage,
 } from './types';
@@ -12,12 +13,13 @@ interface ChatRequest {
 
 /**
  * What the main thread asks of the chat worker. The ones that start with `r` are answered by a server (`remoteOptions`),
- * the others by the model that the worker loaded.
+ * the others by the model that the worker loaded, and those are told how to generate (`generation`; a server's options are in
+ * `remoteOptions`).
  */
 export type ChatJob =
     | { jobType: 'loadModel'; modelOptions: ModelOptions; force?: boolean }
     | { jobType: 'reset' }
-    | ({ jobType: 'chat' | 'streaming' } & ChatRequest)
+    | ({ jobType: 'chat' | 'streaming'; generation: GenerationOptions } & ChatRequest)
     | ({ jobType: 'rChat' | 'rStreaming'; remoteOptions: RemoteChatOptions } & ChatRequest)
     | { jobType: 'embeddings'; type: EmbeddingKind; texts: string[] }
     | { jobType: 'rEmbeddings'; type: EmbeddingKind; texts: string[]; remoteOptions: RemoteChatOptions };

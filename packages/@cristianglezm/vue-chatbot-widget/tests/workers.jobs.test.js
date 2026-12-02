@@ -60,6 +60,12 @@ describe('the chatbot worker: its jobs', () => {
         expect(w.posted).toEqual([{ jobType: 'response', response: [{ generated_text: 'chat' }] }, { jobType: 'done' }]);
     });
 
+    it.each([['chat', 'chat'], ['streaming', 'streamingChat']])('%s: hands the model the options to generate with', async (jobType, fn) => {
+        const generation = { max_tokens: 64, temperature: 0.7 };
+        await w.run({ jobType, messages, generation, ...extra });
+        expect(w.fns()[fn].mock.calls[0].at(-1)).toEqual({ ...extra, generation });
+    });
+
     it('rChat: asks the server of the options', async () => {
         await w.run({ jobType: 'rChat', messages, remoteOptions, ...extra });
         expect(w.fns().rChat).toHaveBeenCalledWith(messages, remoteOptions, extra);

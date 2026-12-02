@@ -1,5 +1,5 @@
 import { loadFlag, loadOptions } from '../../repositories/storage';
-import { defaultChatModelOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
+import { defaultChatModelOptions, defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
 import { defineStore } from 'pinia';
 import WorkerManager from '../WorkerManager';
@@ -103,6 +103,7 @@ const toWire = (messages) => messages.map(({ role, content }) => ({ role, conten
 export const STORAGE_KEY_CHATBOT_MODEL_OPTIONS = "FlowerEvolverChatBotModelOptions";
 export const STORAGE_KEY_CHATBOT_REMOTE_OPTIONS = "FlowerEvolverChatBotRemoteOptions";
 export const STORAGE_KEY_CHATBOT_IS_LOCAL = "FlowerEvolverChatBotIsLocal";
+export const STORAGE_KEY_CHATBOT_GENERATION_OPTIONS = "FlowerEvolverChatBotGenerationOptions";
 
 export const useChatBotStore = defineStore('ChatBotStore', {
     state: () => ({
@@ -113,6 +114,8 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         modelOptions: loadOptions(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, defaultChatModelOptions()),
         oldModelOptions: null,
         remoteOptions: loadOptions(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, defaultRemoteChatOptions()),
+        // how the model in the browser generates; a server's options are in remoteOptions
+        generationOptions: loadOptions(STORAGE_KEY_CHATBOT_GENERATION_OPTIONS, defaultLocalGenerationOptions()),
         chatHistory: [],
         executor: (content) => { return {textForUser: [content], infoForUser: [], commandsToConfirm: []}; }
     }),
@@ -165,6 +168,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
                 this.wm.sendRequest('chatbot', {
                     jobType: "chat",
                     messages: toWire(filteredInfoChat),
+                    generation: structuredClone(toRaw(this.generationOptions)),
                     chat_template,
                     tools,
                     documents
@@ -186,6 +190,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
                 this.wm.sendRequest('chatbot', {
                     jobType: "streaming",
                     messages: toWire(filteredInfoChat),
+                    generation: structuredClone(toRaw(this.generationOptions)),
                     chat_template,
                     tools,
                     documents
@@ -225,6 +230,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
                 this.wm.sendRequest('chatbot', {
                     jobType: "streaming",
                     messages: toWire(filteredChat),
+                    generation: structuredClone(toRaw(this.generationOptions)),
                     chat_template,
                     tools,
                     documents
@@ -280,6 +286,9 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         },
         async saveRemoteOptions(){
             localStorage.setItem(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, JSON.stringify(this.remoteOptions));
+        },
+        async saveGenerationOptions(){
+            localStorage.setItem(STORAGE_KEY_CHATBOT_GENERATION_OPTIONS, JSON.stringify(this.generationOptions));
         },
         async saveIsLocal(){
             localStorage.setItem(STORAGE_KEY_CHATBOT_IS_LOCAL, this.isLocal);

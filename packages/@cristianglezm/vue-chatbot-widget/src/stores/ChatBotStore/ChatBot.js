@@ -5,7 +5,8 @@ import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
 import { HfInference } from '@huggingface/inference';
-import { defaultRemoteChatOptions } from '../../protocol/defaults';
+import { defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
+import { toLocalConfig, toRemoteBody, toServerKind } from '../../protocol/generation';
 import { Template } from "@huggingface/jinja";
 
 export const CACHE_KEY = 'fe-chatbot-cache';
@@ -104,6 +105,18 @@ export class ChatBot{
  * @brief The template is used when there is one and something to put in it: tools, documents or both.
  * What is missing is given to the template as an empty list: templates loop over `tools` and `documents`, null breaks them.
  */
+/**
+ * @brief What a model in the browser generates with: the options over what it did before it had any (greedy, 256 tokens).
+ */
+const localConfig = (generation) => toLocalConfig({ ...defaultLocalGenerationOptions(), ...generation });
+/**
+ * @brief The server of the options and what its request carries besides the messages: the options that its kind takes and that are set.
+ */
+const remoteRequest = (remoteOptions) => {
+    const options = { ...defaultRemoteChatOptions(), ...remoteOptions };
+    return { options, body: { model: options.model, ...toRemoteBody(options, toServerKind(options.kind)) } };
+};
+
 const usesTemplate = (chat_template, tools, documents) => Boolean(chat_template && (tools || documents));
 
 /**
@@ -176,6 +189,7 @@ const injectSystemMessageWithToolsAndDocuments  = (messages, chat_template, tool
  * @param {Number} remoteOptions.min_p - Filters out tokens with probabilities below this threshold. Range: 0.0 to 1.0.
  * @param {Number} remoteOptions.top_p - Uses nucleus sampling to consider tokens until cumulative probability exceeds this value. Range: 0.0 to 1.0.
  * @param {Number} remoteOptions.top_k - Limits token selection to the top K most probable tokens.
+ * @param {String} [remoteOptions.kind="llamacpp"] - What the server is ("llamacpp" or "openai"): an OpenAI one is not sent the options it does not take.
  * @param {String} remoteOptions.model - model to use if supported.
  * @param {Object} options - Additional options.
  * @param {Array<Object>} [options.tools=null] - JSON schema of tools for the model.
@@ -185,19 +199,14 @@ const injectSystemMessageWithToolsAndDocuments  = (messages, chat_template, tool
  */
 export const rStreamingChat = async (messages, callback, remoteOptions,
                                     {tools = null, documents = null, chat_template = null }) => {
-    const { url, api_key, max_tokens, temperature, min_p, top_p, top_k, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
+    const { options: { url, api_key }, body } = remoteRequest(remoteOptions);
     const hf = new HfInference(api_key).endpoint(url);
     let out = "";
     let conversations = injectSystemMessageWithToolsAndDocuments(messages, chat_template, tools, documents);
     for await(const chunk of hf.chatCompletionStream(
         {
-            model: model,
-            messages: conversations,
-            max_tokens: max_tokens,
-            temperature: temperature,
-            min_p: min_p,
-            top_p: top_p,
-            top_k: top_k
+            ...body,
+            messages: conversations
         })){
             if(chunk.choices && chunk.choices.length > 0){
                 if(chunk.choices[0].delta.content){
@@ -218,8 +227,9 @@ export const rStreamingChat = async (messages, callback, remoteOptions,
  * @param {String} [options.chat_template=null] - Template string to format the chat. (@huggingface/jinja)
  * @returns {Promise<Array<Object>>} - Formatted response containing role-based text content.
  */
-export const streamingChat = async (messages, callback, {tools = null, documents = null, chat_template = null}) => {
+export const streamingChat = async (messages, callback, {tools = null, documents = null, chat_template = null, generation = {}}) => {
     let chatbot = await ChatBot.getInstance();
+    const config = localConfig(generation);
     const streamer = new TextStreamer(chatbot.tokenizer, {
         skip_prompt: true,
         callback_function: callback
@@ -236,8 +246,7 @@ export const streamingChat = async (messages, callback, {tools = null, documents
                 add_generation_prompt: true
             });
         const output = await chatbot(conversations, {
-            max_new_tokens: 256,
-            do_sample: false,
+            ...config,
             streamer
         });
         let finalOutput = new Array();
@@ -247,8 +256,7 @@ export const streamingChat = async (messages, callback, {tools = null, documents
         return finalOutput;
     }
     const output = await chatbot(conversations, {
-        max_new_tokens: 256,
-        do_sample: false,
+        ...config,
         streamer
     });
     return output;
@@ -265,6 +273,7 @@ export const streamingChat = async (messages, callback, {tools = null, documents
  * @param {Number} remoteOptions.min_p - Filters out tokens with probabilities below this threshold. Range: 0.0 to 1.0.
  * @param {Number} remoteOptions.top_p - Uses nucleus sampling to consider tokens until cumulative probability exceeds this value. Range: 0.0 to 1.0.
  * @param {Number} remoteOptions.top_k - Limits token selection to the top K most probable tokens.
+ * @param {String} [remoteOptions.kind="llamacpp"] - What the server is ("llamacpp" or "openai"): an OpenAI one is not sent the options it does not take.
  * @param {String} remoteOptions.model - model to use if supported.
  * @param {Object} options - Additional options.
  * @param {Array<Object>} [options.tools=null] - JSON schema of tools for the model.
@@ -274,17 +283,12 @@ export const streamingChat = async (messages, callback, {tools = null, documents
  */
 export const rChat = async (messages, remoteOptions,
                             {tools = null, documents = null, chat_template = null }) => {
-        const { url, api_key, max_tokens, temperature, min_p, top_p, top_k, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
+        const { options: { url, api_key }, body } = remoteRequest(remoteOptions);
         const hf = new HfInference(api_key).endpoint(url);
         let conversations = injectSystemMessageWithToolsAndDocuments(messages, chat_template, tools, documents);
         let message = (await hf.chatCompletion({
-            model: model,
-            messages: conversations,
-            max_tokens: max_tokens,
-            temperature: temperature,
-            min_p: min_p,
-            top_p: top_p,
-            top_k: top_k
+            ...body,
+            messages: conversations
         })).choices[0].message;
         return message.content;
 };
@@ -297,8 +301,9 @@ export const rChat = async (messages, remoteOptions,
  * @param {String} [options.chat_template=null] - Template string to format the chat. (@huggingface/jinja)
  * @returns {Promise<Array<Object>>} - Formatted response containing role-based text content.
  */
-export const chat = async (messages, {tools = null, documents = null, chat_template = null}) => {
+export const chat = async (messages, {tools = null, documents = null, chat_template = null, generation = {}}) => {
     let chatbot = await ChatBot.getInstance();
+    const config = localConfig(generation);
     if(usesTemplate(chat_template, tools, documents)){
         const conversations = await chatbot.tokenizer.apply_chat_template(
             messages,
@@ -309,20 +314,14 @@ export const chat = async (messages, {tools = null, documents = null, chat_templ
                 tools: tools ?? [],
                 documents: documents ?? []
             });
-        const output = await chatbot(conversations, {
-            max_new_tokens: 256,
-            do_sample: false
-        });
+        const output = await chatbot(conversations, config);
         let finalOutput = new Array();
         finalOutput.push({
             generated_text: formatToChatML(output[0].generated_text)
         });
         return finalOutput;
     }
-    const output = await chatbot(messages, {
-        max_new_tokens: 256,
-        do_sample: false
-    });
+    const output = await chatbot(messages, config);
     return output;
 };
 /**

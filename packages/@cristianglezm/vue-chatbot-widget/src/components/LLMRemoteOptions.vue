@@ -18,6 +18,14 @@
       <label for="model">Model: </label>
       <input id="model" v-model="data.remoteOptions.model" type="text" @change="saveRemoteOptions">
     </div>
+    <div class="labelInputArea">
+      <ToolTip :info="'what the server is: it decides which options of the advanced ones are sent to it'" />
+      <label for="server-kind">Server: </label>
+      <select id="server-kind" v-model="data.remoteOptions.kind" @change="saveRemoteOptions">
+        <option value="llamacpp">llama.cpp</option>
+        <option value="openai">OpenAI compatible</option>
+      </select>
+    </div>
     <details style="margin: 10px;">
       <summary class="bubble-btn">Advanced Options</summary>
       <div class="labelInputArea">
@@ -33,12 +41,12 @@
       <div class="labelInputArea">
         <ToolTip :info="'Selects the next word from the top K most probable choices'" />
         <label for="top_k"> top k: </label>
-        <input id="top_k" v-model="data.remoteOptions.top_k" type="number" @change="saveRemoteOptions">
+        <input id="top_k" v-model="data.remoteOptions.top_k" type="number" :disabled="!takes('top_k')" :title="reason('top_k')" @change="saveRemoteOptions">
       </div>
       <div class="labelInputArea">
         <ToolTip :info="'Filters out tokens with probabilities below this threshold'" />
         <label for="min_p">min p: </label>
-        <input id="min_p" v-model="data.remoteOptions.min_p" type="number" @change="saveRemoteOptions">
+        <input id="min_p" v-model="data.remoteOptions.min_p" type="number" :disabled="!takes('min_p')" :title="reason('min_p')" @change="saveRemoteOptions">
       </div>
       <div class="labelInputArea">
         <ToolTip :info="'Considers tokens until their cumulative probability exceeds P.'" />
@@ -53,11 +61,15 @@
   import { reactive } from 'vue';
   import { useChatBotStore } from '../stores/ChatBotStore';
   import ToolTip from './ToolTip.vue';
+  import { supportedOptions, toServerKind } from '../protocol/generation';
 
   const ChatBotStore = useChatBotStore();
   const data = reactive({
       remoteOptions: ChatBotStore.remoteOptions
   });
+  // an option that the server does not take is shown and cannot be changed, with the reason, so that it is not a setting that does nothing
+  const takes = (key) => supportedOptions(toServerKind(data.remoteOptions.kind)).includes(key);
+  const reason = (key) => takes(key) ? '' : 'this kind of server does not take this option';
   const saveRemoteOptions = () => {
       ChatBotStore.saveRemoteOptions();
   };
