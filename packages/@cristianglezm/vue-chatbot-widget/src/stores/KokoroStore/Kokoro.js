@@ -1,9 +1,9 @@
 import { env } from '@huggingface/transformers';
 import { createRemoteClient } from '../../services/remoteClient';
-import { defaultRemoteSpeechOptions } from '../../protocol/defaults';
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { ModelCache, isGPUAvailable } from '../AIUtils';
 import { ModelService } from '../../services/ModelService';
+import { TTSService } from '../../services/TTSService';
 
 // @todo replace with 'fe-kokoro-cache' when able to use custom cache.
 export const CACHE_KEY = 'transformers-cache';
@@ -46,59 +46,34 @@ export const createKokoro = ({ load = null } = {}) => new ModelService({
  */
 export const Kokoro = createKokoro();
 /**
+ * @brief Text to speech of this thread, from the voice model in the browser (`Kokoro`) and from a server.
+ * This is the one place that gives the sentence splitter of kokoro-js.
+ */
+export const speech = new TTSService({
+    model: Kokoro,
+    library: { TextSplitterStream },
+    remoteClient: createRemoteClient
+});
+
+/**
  * @brief Generates audio from text using Kokoro.
- *
  * @param {string} text - The text to be converted to speech.
- *
  * @returns {Promise<Object>} - The generated audio.
  */
-export const audioGen = async (text) => {
-    let tts = await Kokoro.getInstance();
-    let audio = await tts.generate(text, {
-        voice: Kokoro.modelOptions.voice,
-    });
-    return audio;
-};
+export const audioGen = (text) => speech.generate(text);
 /**
- * @brief Generates audio from text(splits the text and streams the chunks) using Kokoro.
- *
- * @param {Function} callback
- * @param {TextSplitterStream} splitter
- * @param {AsyncGenerator} stream
+ * @brief Streams audio for a text, sentence by sentence.
+ * @param {Function} callback - Is given the splitter to push the text to and the stream of audio that comes out of it; it is awaited.
  */
-export const streamingAudioGen = async (callback) => {
-    let tts = await Kokoro.getInstance();
-    const splitter = new TextSplitterStream();
-    const stream = tts.stream(splitter, {
-        voice: Kokoro.modelOptions.voice
-    });
-    await callback(splitter, stream);
-};
+export const streamingAudioGen = (callback) => speech.stream(callback);
 /**
- * @brief Generates audio from text using remote text-to-speech (TTS) service.
- *
+ * @brief Generates audio from text with a server (llama.cpp, Kokoro-FastAPI, OpenAI, ...).
  * @param {string} text - The text to be converted to speech.
- * @param {Object} [remoteOptions] - Configuration options for the remote TTS service.
- * @param {string} [remoteOptions.url="http://localhost:8880"] - The base URL of the remote TTS service.
- * @param {string} [remoteOptions.api_key="sk-no-key-required"] - The API key for the remote TTS service.
- * @param {string} [remoteOptions.model="kokoro"] - The TTS model to be used.
- * @param {string} [remoteOptions.voice="af_bella"] - The voice to be used.
- * 
- * @returns {Promise<Blob>} - The generated audio as a Blob.
+ * @param {Object} remoteOptions - options for the server.
+ * @param {String} remoteOptions.url - url for the server
+ * @param {String} remoteOptions.api_key - api key for the server
+ * @param {String} remoteOptions.model - model to use if supported.
+ * @param {String} remoteOptions.voice - voice to use.
+ * @returns {Promise<Blob>} - The generated audio.
  */
-export const rAudioGen = async (text, remoteOptions) => {
-    const { url, api_key, model, voice } = { ...defaultRemoteSpeechOptions(), ...remoteOptions };
-    const fullUrl = url + "/v1/audio/speech";
-    const hf = createRemoteClient(api_key, fullUrl);
-    let audio = await hf.textToSpeech({
-        "model": model,
-        "input": text,
-        "voice": voice,
-        "stream": true,
-        "speed": 1.0,
-        "response_format": "wav",
-        "lang_code": "a",
-        "return_download_link": false
-    });
-    return audio;
-};
+export const rAudioGen = (text, remoteOptions) => speech.rGenerate(text, remoteOptions);

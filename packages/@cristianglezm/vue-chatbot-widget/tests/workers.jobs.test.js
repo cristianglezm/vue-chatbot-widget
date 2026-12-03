@@ -151,6 +151,8 @@ describe('the speech worker: its jobs', () => {
     const functions = () => ({
         audioGen: vi.fn(async () => wav('whole audio')),
         rAudioGen: vi.fn(async (text) => `remote blob of ${text}`),
+        // the sentences of a text, which the service cuts (the splitter that it is given stands in here)
+        speech: { sentences: async function* (text) { const splitter = new FakeSplitter(); splitter.push(text); splitter.close(); yield* splitter; } },
         // as the real one: it hands the splitter and the stream to the callback
         streamingAudioGen: vi.fn(async (callback) => callback({ push: vi.fn(), close: vi.fn() }, fakeStream(['one', 'two']))),
     });

@@ -1,5 +1,4 @@
-import { TextSplitterStream } from 'kokoro-js';
-import { Kokoro, audioGen, rAudioGen, streamingAudioGen } from '../stores/KokoroStore/Kokoro';
+import { Kokoro, speech, audioGen, rAudioGen, streamingAudioGen } from '../stores/KokoroStore/Kokoro';
 
 /**
  * @brief Web Worker that manages tasks related to loading a Kokoro model, resetting it, and processing text to audio.
@@ -177,10 +176,7 @@ const _streamingAudioGen = async (e) => {
 const _rStreamingAudioGen = async (e) => {
     const fullText = e.data.text;
     const remoteOptions = e.data.remoteOptions;
-    let splitter = new TextSplitterStream();
-    splitter.push(fullText);
-    splitter.close();
-    for await(const text of splitter){
+    for await(const text of speech.sentences(fullText)){
         let blob = await rAudioGen(text, remoteOptions);
         self.postMessage({
             jobType: "streamingAudioChunk",
