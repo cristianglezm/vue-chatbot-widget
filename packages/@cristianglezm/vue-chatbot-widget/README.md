@@ -102,6 +102,17 @@ app.mount('#app')
 > **Upgrading from 0.0.9 or older:** `ChatBotWorker` and `KokoroWorker` are no longer exported by the package,
 > import them from `@cristianglezm/vue-chatbot-widget/workers/*` as shown above and pass them in `workers`.
 
+### Where the settings are saved
+
+The widget keeps what the person chooses (models, servers, generation options, the options of the widget) in `localStorage`, under keys that begin with `FlowerEvolver` (the widget's own options are under `chatbotWidget#Options`). If your app has its own settings, or two apps share a page, pick a prefix of your own:
+
+```javascript
+app.use(ChatBotPlugin, { pinia, workers, storagePrefix: 'MyApp' });
+// or: initStores({ pinia, workers, storagePrefix: 'MyApp' });
+```
+
+The keys become `MyAppChatBotModelOptions`, `MyAppKokoroIsLocal`, ... and `MyAppWidgetOptions`. Without `storagePrefix` nothing changes, and what was saved before is still read. The prefix is read when the stores are made, so give it with the plugin options, not afterwards. A storage that is full or blocked is not an error: the settings are used for the session and not saved.
+
 ## Usage
 
 1. Using System Only

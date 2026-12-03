@@ -1,5 +1,6 @@
 import { createPinia } from 'pinia';
 
+import { SettingsRepository, registerSettings } from './repositories/storage';
 import { useChatBotStore } from './stores/ChatBotStore';
 import { useErrorStore } from './stores/ErrorStore';
 import { useKokoroStore } from './stores/KokoroStore';
@@ -26,12 +27,19 @@ export interface ChatBotWorkers {
 export interface ChatBotPluginOptions {
     pinia?: ReturnType<typeof createPinia>;
     workers?: ChatBotWorkers;
+    /**
+     * What the keys of the saved settings begin with (`FlowerEvolver`, the keys that the widget has always had). An app that has its
+     * own settings picks its own, so that two apps on a page do not share them. It is read when the stores are made: a pinia that
+     * already has them keeps the keys they were made with.
+     */
+    storagePrefix?: string;
 }
 
 export const initStores = (options: ChatBotPluginOptions = {}) => {
     if(!options.pinia){
         options.pinia = createPinia();
     }
+    registerSettings(options.pinia, new SettingsRepository({ prefix: options.storagePrefix }));
     // @ts-ignore
     useErrorStore(options.pinia);
     // @ts-ignore

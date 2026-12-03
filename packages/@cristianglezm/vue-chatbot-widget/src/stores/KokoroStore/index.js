@@ -1,9 +1,9 @@
-import { loadFlag, loadOptions } from '../../repositories/storage';
+import { settingKey, settingsFor } from '../../repositories/storage';
 import { defaultSpeechModelOptions, defaultRemoteSpeechOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
-import { defineStore } from 'pinia';
+import { defineStore, getActivePinia } from 'pinia';
 import WorkerManager from '../WorkerManager';
-import { toRaw } from 'vue';
+import { markRaw, toRaw } from 'vue';
 import { useErrorStore } from '../ErrorStore';
 import { RawAudio } from '@huggingface/transformers';
 
@@ -72,22 +72,32 @@ export const hashText = async (text) => {
     return hashHex;
 }
 
-export const STORAGE_KEY_KOKORO_MODEL_OPTIONS = "FlowerEvolverKokoroModelOptions";
-export const STORAGE_KEY_KOKORO_REMOTE_OPTIONS = "FlowerEvolverKokoroRemoteOptions";
-export const STORAGE_KEY_KOKORO_IS_LOCAL = "FlowerEvolverKokoroIsLocal";
+// what each setting is called, under the prefix of the app (FlowerEvolver unless it says otherwise)
+const SETTING_MODEL_OPTIONS = "KokoroModelOptions";
+const SETTING_REMOTE_OPTIONS = "KokoroRemoteOptions";
+const SETTING_IS_LOCAL = "KokoroIsLocal";
+// the keys under the default prefix, which are the ones that an app that does not say has always had
+export const STORAGE_KEY_KOKORO_MODEL_OPTIONS = settingKey(SETTING_MODEL_OPTIONS);
+export const STORAGE_KEY_KOKORO_REMOTE_OPTIONS = settingKey(SETTING_REMOTE_OPTIONS);
+export const STORAGE_KEY_KOKORO_IS_LOCAL = settingKey(SETTING_IS_LOCAL);
 
 export const useKokoroStore = defineStore('KokoroStore', {
-    state: () => ({
-        wm,
-        channel,
-        isModelLoaded: false,
-        isLocal: loadFlag(STORAGE_KEY_KOKORO_IS_LOCAL, true),
-        modelOptions: loadOptions(STORAGE_KEY_KOKORO_MODEL_OPTIONS, defaultSpeechModelOptions()),
-        oldModelOptions: null,
-        remoteOptions: loadOptions(STORAGE_KEY_KOKORO_REMOTE_OPTIONS, defaultRemoteSpeechOptions()),
-        audios: new Map(),
-        pendingChunks: []
-    }),
+    state: () => {
+        // the settings of the app that made this pinia: where they are kept, and under which keys
+        const settings = settingsFor(getActivePinia());
+        return {
+            wm,
+            channel,
+            settings: markRaw(settings),
+            isModelLoaded: false,
+            isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
+            modelOptions: settings.loadOptions(settings.key(SETTING_MODEL_OPTIONS), defaultSpeechModelOptions()),
+            oldModelOptions: null,
+            remoteOptions: settings.loadOptions(settings.key(SETTING_REMOTE_OPTIONS), defaultRemoteSpeechOptions()),
+            audios: new Map(),
+            pendingChunks: []
+        };
+    },
     getters: {
         getAudios: (state) => {
             return state.audios;
@@ -223,13 +233,13 @@ export const useKokoroStore = defineStore('KokoroStore', {
             await this.addAudio(text, audioURL);
         },
         async saveModelOptions(){
-            localStorage.setItem(STORAGE_KEY_KOKORO_MODEL_OPTIONS, JSON.stringify(this.modelOptions));
+            this.settings.save(this.settings.key(SETTING_MODEL_OPTIONS), this.modelOptions);
         },
         async saveRemoteOptions(){
-            localStorage.setItem(STORAGE_KEY_KOKORO_REMOTE_OPTIONS, JSON.stringify(this.remoteOptions));
+            this.settings.save(this.settings.key(SETTING_REMOTE_OPTIONS), this.remoteOptions);
         },
         async saveIsLocal(){
-            localStorage.setItem(STORAGE_KEY_KOKORO_IS_LOCAL, this.isLocal);
+            this.settings.save(this.settings.key(SETTING_IS_LOCAL), this.isLocal);
         }
     }
 });

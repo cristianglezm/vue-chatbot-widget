@@ -459,7 +459,6 @@ let parentElementDisplay = ref(null);
 let observer;
 const audioPlayer = ref(null);
 let queue = ref([]);
-const CHATBOT_SETTINGS_KEY = 'chatbotWidget#Options';
 const data = reactive({
     chatOpened: false,
     openOptions: false,
@@ -468,11 +467,12 @@ const data = reactive({
     processingAudio: false,
     computedEmbeddings: false,
     pendingEmbeddings: 0,
-    options: JSON.parse(localStorage.getItem(CHATBOT_SETTINGS_KEY) || JSON.stringify({
+    // what the widget saved over the defaults: a save that is corrupt, or from a version with fewer options, is not a widget that fails
+    options: ChatBotStore.settings.loadOptions(ChatBotStore.settings.widgetKey, {
         generateSpeech: false,
         useEmbeddings: true,
         threshold: 0.8,
-    })),
+    }),
     message: "",
     pendingMsg: ""
 });
@@ -499,7 +499,7 @@ const later = (fn, ms) => {
     timers.add(id);
 };
 const onChange = () => {
-    localStorage.setItem(CHATBOT_SETTINGS_KEY, JSON.stringify(toRaw(data.options)));
+    ChatBotStore.settings.save(ChatBotStore.settings.widgetKey, toRaw(data.options));
 }
 const togglePanelLLM = () => {
     const wasLocal = ChatBotStore.isLocal;

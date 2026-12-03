@@ -1,9 +1,9 @@
-import { loadFlag, loadOptions } from '../../repositories/storage';
+import { settingKey, settingsFor } from '../../repositories/storage';
 import { defaultChatModelOptions, defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
-import { defineStore } from 'pinia';
+import { defineStore, getActivePinia } from 'pinia';
 import WorkerManager from '../WorkerManager';
-import { toRaw } from 'vue';
+import { markRaw, toRaw } from 'vue';
 import { useErrorStore } from '../ErrorStore';
 
 let channel = new mitt();
@@ -100,25 +100,36 @@ wm.onResponse('chatbot', (data) => {
 // template writes, the embeddings of the text), and none of it is for the model: it spends the context and a template can print it.
 // It is a copy, so what the worker does with it does not touch the history.
 const toWire = (messages) => messages.map(({ role, content }) => ({ role, content }));
-export const STORAGE_KEY_CHATBOT_MODEL_OPTIONS = "FlowerEvolverChatBotModelOptions";
-export const STORAGE_KEY_CHATBOT_REMOTE_OPTIONS = "FlowerEvolverChatBotRemoteOptions";
-export const STORAGE_KEY_CHATBOT_IS_LOCAL = "FlowerEvolverChatBotIsLocal";
-export const STORAGE_KEY_CHATBOT_GENERATION_OPTIONS = "FlowerEvolverChatBotGenerationOptions";
+// what each setting is called, under the prefix of the app (FlowerEvolver unless it says otherwise)
+const SETTING_MODEL_OPTIONS = "ChatBotModelOptions";
+const SETTING_REMOTE_OPTIONS = "ChatBotRemoteOptions";
+const SETTING_IS_LOCAL = "ChatBotIsLocal";
+const SETTING_GENERATION_OPTIONS = "ChatBotGenerationOptions";
+// the keys under the default prefix, which are the ones that an app that does not say has always had
+export const STORAGE_KEY_CHATBOT_MODEL_OPTIONS = settingKey(SETTING_MODEL_OPTIONS);
+export const STORAGE_KEY_CHATBOT_REMOTE_OPTIONS = settingKey(SETTING_REMOTE_OPTIONS);
+export const STORAGE_KEY_CHATBOT_IS_LOCAL = settingKey(SETTING_IS_LOCAL);
+export const STORAGE_KEY_CHATBOT_GENERATION_OPTIONS = settingKey(SETTING_GENERATION_OPTIONS);
 
 export const useChatBotStore = defineStore('ChatBotStore', {
-    state: () => ({
-        wm,
-        channel,
-        isModelLoaded: false,
-        isLocal: loadFlag(STORAGE_KEY_CHATBOT_IS_LOCAL, true),
-        modelOptions: loadOptions(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, defaultChatModelOptions()),
-        oldModelOptions: null,
-        remoteOptions: loadOptions(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, defaultRemoteChatOptions()),
-        // how the model in the browser generates; a server's options are in remoteOptions
-        generationOptions: loadOptions(STORAGE_KEY_CHATBOT_GENERATION_OPTIONS, defaultLocalGenerationOptions()),
-        chatHistory: [],
-        executor: (content) => { return {textForUser: [content], infoForUser: [], commandsToConfirm: []}; }
-    }),
+    state: () => {
+        // the settings of the app that made this pinia: where they are kept, and under which keys
+        const settings = settingsFor(getActivePinia());
+        return {
+            wm,
+            channel,
+            settings: markRaw(settings),
+            isModelLoaded: false,
+            isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
+            modelOptions: settings.loadOptions(settings.key(SETTING_MODEL_OPTIONS), defaultChatModelOptions()),
+            oldModelOptions: null,
+            remoteOptions: settings.loadOptions(settings.key(SETTING_REMOTE_OPTIONS), defaultRemoteChatOptions()),
+            // how the model in the browser generates; a server's options are in remoteOptions
+            generationOptions: settings.loadOptions(settings.key(SETTING_GENERATION_OPTIONS), defaultLocalGenerationOptions()),
+            chatHistory: [],
+            executor: (content) => { return {textForUser: [content], infoForUser: [], commandsToConfirm: []}; }
+        };
+    },
     getters: {
         getChatHistory: (state) => {
             return state.chatHistory;
@@ -282,16 +293,16 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             });
         },
         async saveModelOptions(){
-            localStorage.setItem(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, JSON.stringify(this.modelOptions));
+            this.settings.save(this.settings.key(SETTING_MODEL_OPTIONS), this.modelOptions);
         },
         async saveRemoteOptions(){
-            localStorage.setItem(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, JSON.stringify(this.remoteOptions));
+            this.settings.save(this.settings.key(SETTING_REMOTE_OPTIONS), this.remoteOptions);
         },
         async saveGenerationOptions(){
-            localStorage.setItem(STORAGE_KEY_CHATBOT_GENERATION_OPTIONS, JSON.stringify(this.generationOptions));
+            this.settings.save(this.settings.key(SETTING_GENERATION_OPTIONS), this.generationOptions);
         },
         async saveIsLocal(){
-            localStorage.setItem(STORAGE_KEY_CHATBOT_IS_LOCAL, this.isLocal);
+            this.settings.save(this.settings.key(SETTING_IS_LOCAL), this.isLocal);
         }
     }
 });
