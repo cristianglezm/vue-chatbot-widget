@@ -11,20 +11,40 @@ vi.mock('../src/stores/AIUtils', () => ({
 
 // The test files share one module registry (isolate: false). The loaders are imported after a reset, so they are
 // bound to the mocks of THIS file, not to the ones of a file that ran before.
-let pipeline, env, KokoroTTS, ChatBot, Kokoro;
+let pipeline, env, KokoroTTS, ChatBot, Kokoro, createChatBot, createKokoro;
 beforeAll(async () => {
     vi.resetModules();
     ({ pipeline, env } = await import('@huggingface/transformers'));
     ({ KokoroTTS } = await import('kokoro-js'));
-    ({ ChatBot } = await import('../src/stores/ChatBotStore/ChatBot'));
-    ({ Kokoro } = await import('../src/stores/KokoroStore/Kokoro'));
+    ({ ChatBot, createChatBot } = await import('../src/stores/ChatBotStore/ChatBot'));
+    ({ Kokoro, createKokoro } = await import('../src/stores/KokoroStore/Kokoro'));
 });
 
 // both loaders are static singletons that load a model through transformers.js / kokoro-js
 const loaders = {
-    ChatBot: { loader: () => ChatBot, build: () => pipeline, buildArgs: (m) => [ChatBot.task, m.model] },
+    ChatBot: { loader: () => ChatBot, build: () => pipeline, buildArgs: (m) => ['text-generation', m.model] },
     Kokoro: { loader: () => Kokoro, build: () => KokoroTTS.from_pretrained, buildArgs: (m) => [m.model] },
 };
+
+describe('what a loader starts with, and the factories', () => {
+    it('the chat model starts as it always did', () => {
+        expect(createChatBot().modelOptions).toEqual({ host: 'huggingface', model: 'HuggingFaceTB/SmolLM2-135M-Instruct', device: 'CPU', dtype: 'q4' });
+    });
+
+    it('the voice model starts as it always did, with its voice', () => {
+        expect(createKokoro().modelOptions).toEqual({ host: 'huggingface', model: 'onnx-community/Kokoro-82M-v1.0-ONNX', device: 'CPU', dtype: 'q8', voice: 'af_bella' });
+    });
+
+    it.each([['chat', () => createChatBot, () => ChatBot], ['voice', () => createKokoro, () => Kokoro]])('a new %s service is its own: it shares nothing with the one of the thread', async (_n, factory, shared) => {
+        const load = vi.fn(async () => ({ made: 'by the test' }));
+        const own = factory()({ load });
+        expect(own).not.toBe(shared());
+        expect(await own.getInstance()).toEqual({ made: 'by the test' });
+        expect(load).toHaveBeenCalledOnce();
+        expect(pipeline).not.toHaveBeenCalled();
+        expect(KokoroTTS.from_pretrained).not.toHaveBeenCalled();
+    });
+});
 
 describe.each(Object.keys(loaders))('%s loader', (name) => {
     let Loader, build, buildArgs;

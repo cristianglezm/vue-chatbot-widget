@@ -4,7 +4,7 @@ import { TextStreamer } from '@huggingface/transformers';
 import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
-import { configureModelEnv } from '../../services/modelEnv';
+import { ModelService } from '../../services/ModelService';
 import { HfInference } from '@huggingface/inference';
 import { defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import { toLocalConfig, toRemoteBody, toServerKind } from '../../protocol/generation';
@@ -13,79 +13,41 @@ import { Template } from "@huggingface/jinja";
 export const CACHE_KEY = 'fe-chatbot-cache';
 export { isGPUAvailable };
 
+const TASK = "text-generation";
+
 /**
- * @class ChatBot
- * @brief A singleton class that manages the ChatBot instance for text generation tasks.
+ * @brief Makes the service that loads the chat model (a pipeline of transformers.js) and holds it.
+ * @param {Object} [options]
+ * @param {Function} [options.load] - Builds the model from the options and the progress callback, instead of the pipeline of transformers.js.
+ * @returns {ModelService} - A service with a state of its own.
+ * @default
+ * const modelOptions = {
+ *      host: "huggingface",
+ *      model: "HuggingFaceTB/SmolLM2-135M-Instruct",
+ *      device: "CPU",
+ *      dtype: "q4"
+ * };
  */
-export class ChatBot{
-	static task = "text-generation";
- 	static modelOptions = {
-		host: "huggingface",
-		model: "HuggingFaceTB/SmolLM2-135M-Instruct",
-		device: "CPU",
-		dtype: "q4"
-	};
-	static instance = null;
-    /**
-     * @brief Updates the model configuration options.
-     * @param {Object} modelOptions - Custom options to set the model configuration.
-     * @default
-     * const modelOptions = {
-     *      host: "huggingface",
-     *      model: "HuggingFaceTB/SmolLM2-135M-Instruct",
-     *      device: "CPU",
-     *      dtype: "q4"
-     * };
-     */
-	static setModelOptions(modelOptions){
-		this.modelOptions = modelOptions;
-	}
-    /**
-     * @brief Retrieves the chatbot instance or initializes it if not already loaded.
-     * @param {Function|null} progress_callback - A callback function for reporting progress.
-     * @returns {Promise<Object>} - The initialized chatbot instance.
-     */
-    static async getInstance(progress_callback = null){
-        if(this.instance === null){
-            configureModelEnv(env, this.modelOptions.host, new ModelCache(CACHE_KEY));
-            const instance = pipeline(this.task, this.modelOptions.model,
-            {
-                dtype: this.modelOptions.dtype,
-                device: this.modelOptions.device === "CPU" ? "wasm":"webgpu",
-                progress_callback
-            });
-            this.instance = instance;
-            // a failed load must not stay cached as a rejected promise, the next call has to try again.
-            instance.catch(() => {
-                if(this.instance === instance){
-                    this.instance = null;
-                }
-            });
-        }
-        return this.instance;
-	}
-    /**
-     * @brief Checks if the chatbot model has already been loaded.
-     * @returns {Boolean} - True if the model is loaded; otherwise, false.
-     */
-	static hasModelLoaded(){
-		return this.instance !== null;
-	}
-    /**
-     * @brief Resets and disposes of the chatbot instance.
-     */
-	static async reset(){
-		if(this.hasModelLoaded()){
-			try{
-				(await this.instance).dispose();
-			}catch(_){
-				// a load that failed has nothing to dispose.
-			}finally{
-				this.instance = null;
-			}
-		}
-	}
-};
+export const createChatBot = ({ load = null } = {}) => new ModelService({
+    defaults: {
+        host: "huggingface",
+        model: "HuggingFaceTB/SmolLM2-135M-Instruct",
+        device: "CPU",
+        dtype: "q4"
+    },
+    env,
+    cache: () => new ModelCache(CACHE_KEY),
+    load: load ?? ((options, progress_callback) => pipeline(TASK, options.model, {
+        dtype: options.dtype,
+        device: options.device === "CPU" ? "wasm" : "webgpu",
+        progress_callback
+    })),
+    dispose: (model) => model.dispose()
+});
+/**
+ * @brief The chat model of this thread: `getInstance`, `hasModelLoaded`, `reset`, `setModelOptions` and `modelOptions`.
+ */
+export const ChatBot = createChatBot();
 /**
  * @brief Formats the raw output of the chatbot into structured JSON for both standard and server-specific formats.
  * @param {String} rawInput - The raw text output from the chatbot.

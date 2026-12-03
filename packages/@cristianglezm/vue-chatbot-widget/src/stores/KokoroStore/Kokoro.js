@@ -3,7 +3,7 @@ import { HfInference } from '@huggingface/inference';
 import { defaultRemoteSpeechOptions } from '../../protocol/defaults';
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { ModelCache, isGPUAvailable } from '../AIUtils';
-import { configureModelEnv } from '../../services/modelEnv';
+import { ModelService } from '../../services/ModelService';
 
 // @todo replace with 'fe-kokoro-cache' when able to use custom cache.
 export const CACHE_KEY = 'transformers-cache';
@@ -11,74 +11,40 @@ export const VOICES_CACHE_KEY = 'kokoro-voices';
 export { isGPUAvailable };
 
 /**
- * @class Kokoro
- * @brief A singleton class that manages the Kokoro instance for audio generation tasks.
+ * @brief Makes the service that loads the voice model (kokoro-js) and holds it.
+ * @param {Object} [options]
+ * @param {Function} [options.load] - Builds the model from the options and the progress callback, instead of `KokoroTTS.from_pretrained`.
+ * @returns {ModelService} - A service with a state of its own.
+ * @default
+ * const modelOptions = {
+ *      host: "huggingface",
+ *      model: "onnx-community/Kokoro-82M-v1.0-ONNX",
+ *      device: "CPU",
+ *      dtype: "q8",
+ *      voice: "af_bella"
+ * };
  */
-export class Kokoro{
-    static modelOptions = {
+export const createKokoro = ({ load = null } = {}) => new ModelService({
+    defaults: {
         host: "huggingface",
         model: "onnx-community/Kokoro-82M-v1.0-ONNX",
         device: "CPU",
         dtype: "q8",
         voice: "af_bella"
-    };
-    static instance = null;
-    /**
-     * @brief Updates the model configuration options.
-     * @param {Object} modelOptions - Custom options to set the model configuration.
-     * @default
-     * const modelOptions = {
-     *      host: "huggingface",
-     *      model: "onnx-community/Kokoro-82M-v1.0-ONNX",
-     *      device: "CPU",
-     *      dtype: "q8",
-     *      voice: "af_bella"
-     * };
-     */
-    static setModelOptions(modelOptions){
-        this.modelOptions = modelOptions;
-    }
-    /**
-     * @brief Retrieves the chatbot instance or initializes it if not already loaded.
-     * @param {Function|null} progress_callback - A callback function for reporting progress.
-     * @returns {Promise<Object>} - The initialized chatbot instance.
-     */
-    static async getInstance(progress_callback = null){
-        if(this.instance === null){
-            configureModelEnv(env, this.modelOptions.host, new ModelCache(CACHE_KEY));
-            const instance = KokoroTTS.from_pretrained(this.modelOptions.model,
-            {
-                dtype: this.modelOptions.dtype,
-                device: this.modelOptions.device === "CPU" ? "wasm":"webgpu",
-                progress_callback
-            });
-            this.instance = instance;
-            // a failed load must not stay cached as a rejected promise, the next call has to try again.
-            instance.catch(() => {
-                if(this.instance === instance){
-                    this.instance = null;
-                }
-            });
-        }
-        return this.instance;
-    }
-    /**
-     * @brief Checks if the kokoro model has already been loaded.
-     * @returns {Boolean} - True if the model is loaded; otherwise, false.
-     */
-    static hasModelLoaded(){
-        return this.instance !== null;
-    }
-    /**
-     * @brief Resets and disposes of the kokoro instance.
-     */
-    static async reset(){
-        if(this.hasModelLoaded()){
-            // (await this.getInstance()).dispose();
-            this.instance = null;
-        }
-    }
-};
+    },
+    env,
+    cache: () => new ModelCache(CACHE_KEY),
+    load: load ?? ((options, progress_callback) => KokoroTTS.from_pretrained(options.model, {
+        dtype: options.dtype,
+        device: options.device === "CPU" ? "wasm" : "webgpu",
+        progress_callback
+    }))
+    // kokoro-js gives no way to free its model: a reset only forgets it
+});
+/**
+ * @brief The voice model of this thread: `getInstance`, `hasModelLoaded`, `reset`, `setModelOptions` and `modelOptions`.
+ */
+export const Kokoro = createKokoro();
 /**
  * @brief Generates audio from text using Kokoro.
  *
