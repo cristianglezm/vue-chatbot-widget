@@ -1,0 +1,156 @@
+import { defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../protocol/defaults';
+import { toLocalConfig, toRemoteBody, toServerKind } from '../protocol/generation';
+import type { GenerationOptions } from '../protocol/generation';
+import type { RemoteChatOptions } from '../protocol/types';
+import { formatToChatML, renderForServer, usesTemplate } from './chatPrompt';
+import type { PromptMessage } from './chatPrompt';
+import type { ModelService } from './ModelService';
+
+type Config = Record<string, unknown>;
+
+/** The model in the browser: a text-generation pipeline of transformers.js, as much of it as the widget uses. */
+export interface LocalChatModel {
+    (input: unknown, config: Config): Promise<Array<{ generated_text: unknown }>>;
+    tokenizer: {
+        (text: string, options: Config): Promise<{ attention_mask: unknown }>;
+        apply_chat_template(messages: PromptMessage[], options: Config): Promise<string>;
+    };
+    model(inputs: unknown, options: Config): Promise<{ last_hidden_states?: Normalizable; logits?: Normalizable; token_embeddings?: Normalizable }>;
+}
+interface Normalizable { normalize(p: number, dim: number): unknown }
+
+/** The server of the options: the part of the client that chat and embeddings use. */
+export interface RemoteClient {
+    chatCompletion(args: Config): Promise<{ choices: Array<{ message: { content: string } }> }>;
+    chatCompletionStream(args: Config): AsyncIterable<{ choices?: Array<{ delta: { content?: string } }> }>;
+    request(args: Config): Promise<Array<{ index: number; embedding: number[][] }>>;
+}
+
+/** What generation takes from transformers.js: given, not imported, so that this service touches no library. */
+export interface LLMLibrary {
+    TextStreamer: new (tokenizer: unknown, options: { skip_prompt: boolean; callback_function: (text: string) => void }) => unknown;
+    meanPooling: (embedding: unknown, attentionMask: unknown) => { data: ArrayLike<number> };
+}
+
+export interface LLMServiceDeps {
+    /** The model in the browser, loaded when a request needs it. */
+    model: Pick<ModelService<LocalChatModel>, 'getInstance'>;
+    library: LLMLibrary;
+    /** The client of a server: `createRemoteClient`. */
+    remoteClient: (apiKey: string, url: string) => RemoteClient;
+}
+
+/** What a request may carry besides the messages. */
+export interface ChatContext {
+    tools?: unknown[] | null;
+    documents?: string[] | null;
+    chat_template?: string | null;
+}
+export interface LocalChatContext extends ChatContext {
+    /** How the model in the browser generates. What is not given is greedy decoding and 256 tokens. */
+    generation?: GenerationOptions;
+}
+
+type LocalResult = Array<{ generated_text: unknown }>;
+
+/**
+ * Chat and embeddings, from the model in the browser and from a server. The model, the pieces of the library and the client of the
+ * server are given, so a service can be built with fakes, and the loader of the model is the one place that imports transformers.js.
+ */
+export class LLMService {
+    readonly #deps: LLMServiceDeps;
+
+    constructor(deps: LLMServiceDeps) {
+        this.#deps = deps;
+    }
+
+    /** What the model in the browser generates with: the options over what it did before it had any. */
+    #localConfig(generation: GenerationOptions | undefined): Config {
+        return toLocalConfig({ ...defaultLocalGenerationOptions(), ...generation });
+    }
+
+    /** The client of the server of the options, and what its request carries besides the messages. */
+    #remote(remoteOptions: Partial<RemoteChatOptions> | undefined) {
+        const options = { ...defaultRemoteChatOptions(), ...remoteOptions };
+        return {
+            client: this.#deps.remoteClient(options.api_key, options.url),
+            body: { model: options.model, ...toRemoteBody(options, toServerKind(options.kind)) },
+        };
+    }
+
+    /**
+     * Runs the model of the browser. With a template and something to put in it the model is given the rendered template, and the
+     * text that comes back is read as messages; otherwise it is given the messages and what comes back is as the model gave it.
+     */
+    async #generate(
+        messages: PromptMessage[], { tools = null, documents = null, chat_template = null, generation }: LocalChatContext,
+        streamer?: (model: LocalChatModel) => unknown,
+    ): Promise<LocalResult> {
+        const model = await this.#deps.model.getInstance();
+        const config = this.#localConfig(generation);
+        const withStreamer = (): Config => streamer ? { ...config, streamer: streamer(model) } : config;
+        if(!usesTemplate(chat_template, tools, documents)){
+            return model(messages, withStreamer());
+        }
+        const rendered = await model.tokenizer.apply_chat_template(messages, {
+            chat_template, tokenize: false, add_generation_prompt: true, tools: tools ?? [], documents: documents ?? [],
+        });
+        const output = await model(rendered, withStreamer());
+        return [{ generated_text: formatToChatML(output[0].generated_text as string) }];
+    }
+
+    /** A reply from the model in the browser. */
+    chat(messages: PromptMessage[], context: LocalChatContext = {}): Promise<LocalResult> {
+        return this.#generate(messages, context);
+    }
+
+    /** A reply from the model in the browser, given to `callback` as it is written. */
+    streamingChat(messages: PromptMessage[], callback: (text: string) => void, context: LocalChatContext = {}): Promise<LocalResult> {
+        const { TextStreamer } = this.#deps.library;
+        return this.#generate(messages, context, (model) => new TextStreamer(model.tokenizer, {
+            skip_prompt: true,
+            callback_function: callback,
+        }));
+    }
+
+    /** A reply from a server: its text. */
+    async rChat(messages: PromptMessage[], remoteOptions: Partial<RemoteChatOptions> | undefined, { tools = null, documents = null, chat_template = null }: ChatContext = {}): Promise<string> {
+        const { client, body } = this.#remote(remoteOptions);
+        const reply = await client.chatCompletion({ ...body, messages: renderForServer(messages, chat_template, tools, documents) });
+        return reply.choices[0].message.content;
+    }
+
+    /** A reply from a server, given to `callback` as it is written; it returns all of it. */
+    async rStreamingChat(
+        messages: PromptMessage[], callback: (text: string) => void, remoteOptions: Partial<RemoteChatOptions> | undefined,
+        { tools = null, documents = null, chat_template = null }: ChatContext = {},
+    ): Promise<string> {
+        const { client, body } = this.#remote(remoteOptions);
+        let out = '';
+        for await(const chunk of client.chatCompletionStream({ ...body, messages: renderForServer(messages, chat_template, tools, documents) })){
+            const content = chunk.choices?.[0]?.delta.content;
+            if(content){
+                out += content;
+                callback(content);
+            }
+        }
+        return out;
+    }
+
+    /** The embedding of a text from the model in the browser (the mean of its last hidden states). */
+    async embeddings(text: string): Promise<number[]> {
+        const model = await this.#deps.model.getInstance();
+        const inputs = await model.tokenizer(text, { padding: true, truncation: true });
+        const output = await model.model(inputs, { output_hidden_states: true });
+        const embedding = output.last_hidden_states ?? output.logits ?? output.token_embeddings;
+        const sentence = this.#deps.library.meanPooling((embedding as Normalizable).normalize(2, -1), inputs.attention_mask);
+        return Array.from(sentence.data);
+    }
+
+    /** The embedding of a text from a server (`/v1/embeddings` of the url of the options). */
+    async rEmbeddings(text: string, remoteOptions: Partial<RemoteChatOptions> | undefined): Promise<number[]> {
+        const { url, api_key, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
+        const response = await this.#deps.remoteClient(api_key, url + '/v1/embeddings').request({ model, content: text });
+        return response[0].embedding[response[0].index];
+    }
+}

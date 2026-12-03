@@ -1,0 +1,203 @@
+import { describe, it, expect, vi } from 'vitest';
+import { LLMService } from '../src/services/LLMService';
+import type { LocalChatModel, RemoteClient } from '../src/services/LLMService';
+
+const messages = [{ role: 'user', content: 'hi' }];
+const tools = [{ name: 'weather' }];
+const template = "{% for m in messages %}{{ m.role }}\n{{ m.content }}\n{% endfor %}{% for t in tools %}tool {{ t.name }}\n{% endfor %}assistant\n";
+
+// a model in the browser that is a function with the parts of a pipeline that the service uses
+const fakeModel = (reply: unknown = [{ generated_text: 'answer' }]) => {
+    const model = vi.fn(async () => reply) as unknown as LocalChatModel & { mock: unknown };
+    const tokenizer = Object.assign(vi.fn(async () => ({ attention_mask: 'mask' })), {
+        apply_chat_template: vi.fn(async () => 'RENDERED'),
+    });
+    model.tokenizer = tokenizer as unknown as LocalChatModel['tokenizer'];
+    model.model = vi.fn(async () => ({ last_hidden_states: { normalize: vi.fn(() => 'normalized') } })) as never;
+    return { model, tokenizer };
+};
+
+const fakeServer = () => {
+    const client = {
+        chatCompletion: vi.fn(async () => ({ choices: [{ message: { content: 'from server' } }] })),
+        chatCompletionStream: vi.fn(async function* () { yield { choices: [{ delta: { content: 'a' } }] }; }),
+        request: vi.fn(async () => [{ index: 1, embedding: [[1, 2], [3, 4]] }]),
+    } satisfies RemoteClient;
+    const remoteClient = vi.fn(() => client);
+    return { client, remoteClient };
+};
+
+const make = (over: { model?: LocalChatModel; remote?: ReturnType<typeof fakeServer> } = {}) => {
+    const local = over.model ? { model: over.model } : fakeModel();
+    const server = over.remote ?? fakeServer();
+    const getInstance = vi.fn(async () => local.model);
+    const streamers: Array<{ tokenizer: unknown; options: { skip_prompt: boolean; callback_function: (t: string) => void } }> = [];
+    const meanPooling = vi.fn(() => ({ data: new Float32Array([0.5, 0.25]) }));
+    const service = new LLMService({
+        model: { getInstance },
+        library: {
+            TextStreamer: class { constructor(tokenizer: unknown, options: never) { streamers.push({ tokenizer, options }); } } as never,
+            meanPooling,
+        },
+        remoteClient: server.remoteClient,
+    });
+    return { service, getInstance, streamers, meanPooling, ...server, ...('tokenizer' in local ? { tokenizer: local.tokenizer } : {}), model: local.model };
+};
+
+describe('LLMService: the model in the browser', () => {
+    it('loads nothing until a request needs it, and a request to a server never loads it', async () => {
+        const { service, getInstance } = make();
+        expect(getInstance).not.toHaveBeenCalled();
+        await service.rChat(messages, {});
+        await service.rEmbeddings('t', {});
+        expect(getInstance).not.toHaveBeenCalled();
+        await service.chat(messages, {});
+        expect(getInstance).toHaveBeenCalledOnce();
+    });
+
+    it('chat: the model is given the messages, greedy and 256 tokens, and its output is returned as it is', async () => {
+        const { service, model } = make();
+        expect(await service.chat(messages, {})).toEqual([{ generated_text: 'answer' }]);
+        expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false });
+    });
+
+    it('chat with no context at all is a chat with an empty one (it was a TypeError)', async () => {
+        const { service, model } = make();
+        await expect(service.chat(messages)).resolves.toEqual([{ generated_text: 'answer' }]);
+        expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false });
+    });
+
+    it('chat with a template: the model is given the template rendered by its tokenizer, and the text is read as messages', async () => {
+        const fake = fakeModel([{ generated_text: 'system\nBe brief.\nassistant\nok' }]);
+        const { service } = make({ model: fake.model });
+        const out = await service.chat(messages, { tools, documents: null, chat_template: template, generation: { temperature: 0 } });
+        expect(fake.tokenizer.apply_chat_template).toHaveBeenCalledWith(messages, {
+            chat_template: template, tokenize: false, add_generation_prompt: true, tools, documents: [],
+        });
+        expect(fake.model).toHaveBeenCalledWith('RENDERED', { max_new_tokens: 256, do_sample: false });
+        expect(out).toEqual([{ generated_text: [{ role: 'system', content: 'Be brief.' }, { role: 'assistant', content: 'ok' }] }]);
+    });
+
+    it('chat with only documents gives the template an empty list of tools', async () => {
+        const fake = fakeModel();
+        const { service } = make({ model: fake.model });
+        await service.chat(messages, { documents: ['How?'], chat_template: template });
+        expect(fake.tokenizer.apply_chat_template).toHaveBeenCalledWith(messages, expect.objectContaining({ tools: [], documents: ['How?'] }));
+    });
+
+    it('generates with the options that it is given', async () => {
+        const { service, model } = make();
+        await service.chat(messages, { generation: { max_tokens: 32, temperature: 0.7, top_k: 20 } });
+        expect(model).toHaveBeenCalledWith(messages, expect.objectContaining({ max_new_tokens: 32, do_sample: true, temperature: 0.7, top_k: 20 }));
+    });
+
+    it('streamingChat: the streamer is made of the tokenizer of the model, skips the prompt and gives the callback each piece', async () => {
+        const { service, model, streamers } = make();
+        const callback = vi.fn();
+        await service.streamingChat(messages, callback);
+        expect(streamers).toHaveLength(1);
+        expect((streamers[0].tokenizer as unknown)).toBe((model as LocalChatModel).tokenizer);
+        expect(streamers[0].options.skip_prompt).toBe(true);
+        streamers[0].options.callback_function('piece');
+        expect(callback).toHaveBeenCalledWith('piece');
+        expect(model).toHaveBeenCalledWith(messages, expect.objectContaining({ max_new_tokens: 256, do_sample: false, streamer: expect.anything() }));
+    });
+
+    it('streamingChat with a template renders it, then generates with the streamer and reads the text as messages', async () => {
+        const fake = fakeModel([{ generated_text: 'user\nhi\nassistant\nhello' }]);
+        const { service } = make({ model: fake.model });
+        const out = await service.streamingChat(messages, vi.fn(), { tools, chat_template: template });
+        expect(fake.model).toHaveBeenCalledWith('RENDERED', expect.objectContaining({ streamer: expect.anything() }));
+        expect(out).toEqual([{ generated_text: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] }]);
+    });
+
+    it('a chat has no streamer', async () => {
+        const { service, model, streamers } = make();
+        await service.chat(messages, {});
+        expect(streamers).toHaveLength(0);
+        expect((model as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][1]).not.toHaveProperty('streamer');
+    });
+
+    it('embeddings: the mean of the normalised last hidden states of the text, as a plain array', async () => {
+        const { service, model, meanPooling } = make();
+        expect(await service.embeddings('some text')).toEqual([0.5, 0.25]);
+        expect((model as LocalChatModel).tokenizer).toHaveBeenCalledWith('some text', { padding: true, truncation: true });
+        expect((model as LocalChatModel).model).toHaveBeenCalledWith({ attention_mask: 'mask' }, { output_hidden_states: true });
+        expect(meanPooling).toHaveBeenCalledWith('normalized', 'mask');
+    });
+
+    // which output is used, when the model gives more than one: the hidden states, then the logits, then the token embeddings
+    it.each([
+        ['the hidden states over the others', ['last_hidden_states', 'logits', 'token_embeddings'], 'last_hidden_states'],
+        ['the logits when there are no hidden states', ['logits', 'token_embeddings'], 'logits'],
+        ['the logits alone', ['logits'], 'logits'],
+        ['the token embeddings when there are neither', ['token_embeddings'], 'token_embeddings'],
+    ])('embeddings take %s', async (_n, given, used) => {
+        const fake = fakeModel();
+        const normalizers = Object.fromEntries(given.map((k) => [k, vi.fn(() => k)]));
+        fake.model.model = vi.fn(async () => Object.fromEntries(given.map((k) => [k, { normalize: normalizers[k] }]))) as never;
+        const { service, meanPooling } = make({ model: fake.model });
+        await service.embeddings('t');
+        expect(normalizers[used]).toHaveBeenCalledWith(2, -1);
+        expect(meanPooling).toHaveBeenCalledWith(used, 'mask');
+        given.filter((k) => k !== used).forEach((k) => expect(normalizers[k]).not.toHaveBeenCalled());
+    });
+});
+
+describe('LLMService: a server', () => {
+    it('rChat: the client has the key and the url of the options, and the body their generation and the model', async () => {
+        const { service, remoteClient, client } = make();
+        const text = await service.rChat(messages, { url: 'http://srv', api_key: 'k', model: 'm', kind: 'openai', top_k: 10, max_tokens: 5 });
+        expect(text).toBe('from server');
+        expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv');
+        const body = (client.chatCompletion.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+        expect(body).toMatchObject({ model: 'm', messages, max_tokens: 5 });
+        expect(body).not.toHaveProperty('top_k');
+    });
+
+    it('rChat with nothing is the server that the options start with, and with no context at all', async () => {
+        const { service, remoteClient } = make();
+        await expect(service.rChat(messages, undefined)).resolves.toBe('from server');
+        expect(remoteClient).toHaveBeenCalledWith('sk-no-key-required', 'http://localhost:8080');
+    });
+
+    it('rChat with a template sends the template rendered here, as messages', async () => {
+        const { service, client } = make();
+        await service.rChat(messages, {}, { tools, chat_template: template });
+        const sent = ((client.chatCompletion.mock.calls[0] as unknown[])[0] as { messages: unknown }).messages;
+        expect(sent).toEqual([{ role: 'user', content: 'hi\ntool weather' }]);
+    });
+
+    it('rStreamingChat gives the callback the pieces that have text, and returns them all', async () => {
+        const server = fakeServer();
+        server.client.chatCompletionStream = vi.fn(async function* () {
+            yield { choices: [{ delta: { content: 'He' } }] };
+            yield { choices: [] };
+            yield { choices: [{ delta: {} }] };
+            yield {};
+            yield { choices: [{ delta: { content: 'llo' } }] };
+        }) as never;
+        const { service } = make({ remote: server });
+        const callback = vi.fn();
+        expect(await service.rStreamingChat(messages, callback, {})).toBe('Hello');
+        expect(callback.mock.calls).toEqual([['He'], ['llo']]);
+    });
+
+    it('rEmbeddings asks /v1/embeddings of the url, and takes the embedding that the response says', async () => {
+        const { service, remoteClient, client } = make();
+        expect(await service.rEmbeddings('text', { url: 'http://srv', api_key: 'k', model: 'm' })).toEqual([3, 4]);
+        expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv/v1/embeddings');
+        expect(client.request).toHaveBeenCalledWith({ model: 'm', content: 'text' });
+    });
+});
+
+describe('LLMService: services are their own', () => {
+    it('two services use the models that they were given', async () => {
+        const a = fakeModel([{ generated_text: 'a' }]);
+        const b = fakeModel([{ generated_text: 'b' }]);
+        const one = make({ model: a.model }).service;
+        const two = make({ model: b.model }).service;
+        expect(await one.chat(messages, {})).toEqual([{ generated_text: 'a' }]);
+        expect(await two.chat(messages, {})).toEqual([{ generated_text: 'b' }]);
+    });
+});
