@@ -4,9 +4,9 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 const hf = vi.hoisted(() => ({ ctor: [], endpoints: [], streamers: [], client: {} }));
 
 vi.mock('@huggingface/inference', () => ({
-    HfInference: class {
-        constructor(apiKey) { hf.ctor.push(apiKey); }
-        endpoint(url) { hf.endpoints.push(url); return hf.client; }
+    InferenceClient: class {
+        // what a server is asked is the client of the test: the key and the endpoint are what was recorded
+        constructor(apiKey, options) { hf.ctor.push(apiKey); hf.endpoints.push(options?.endpointUrl); return hf.client; }
     },
 }));
 vi.mock('@huggingface/transformers', () => ({
@@ -220,6 +220,7 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
         it('asks the server with the options and the messages', async () => {
             chunks(content('x'));
             await fns.rStreamingChat(messages, vi.fn(), { url: 'http://srv', api_key: 'k', model: 'm', max_tokens: 7 }, {});
+            expect(hf.ctor).toEqual(['k']);
             expect(hf.endpoints).toEqual(['http://srv']);
             expect(hf.client.chatCompletionStream).toHaveBeenCalledWith(expect.objectContaining({ model: 'm', messages, max_tokens: 7 }));
         });

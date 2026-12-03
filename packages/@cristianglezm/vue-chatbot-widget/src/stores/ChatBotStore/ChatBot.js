@@ -5,7 +5,7 @@ import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
 import { ModelService } from '../../services/ModelService';
-import { HfInference } from '@huggingface/inference';
+import { createRemoteClient } from '../../services/remoteClient';
 import { defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import { toLocalConfig, toRemoteBody, toServerKind } from '../../protocol/generation';
 import { Template } from "@huggingface/jinja";
@@ -152,7 +152,7 @@ const injectSystemMessageWithToolsAndDocuments  = (messages, chat_template, tool
 export const rStreamingChat = async (messages, callback, remoteOptions,
                                     {tools = null, documents = null, chat_template = null }) => {
     const { options: { url, api_key }, body } = remoteRequest(remoteOptions);
-    const hf = new HfInference(api_key).endpoint(url);
+    const hf = createRemoteClient(api_key, url);
     let out = "";
     let conversations = injectSystemMessageWithToolsAndDocuments(messages, chat_template, tools, documents);
     for await(const chunk of hf.chatCompletionStream(
@@ -236,7 +236,7 @@ export const streamingChat = async (messages, callback, {tools = null, documents
 export const rChat = async (messages, remoteOptions,
                             {tools = null, documents = null, chat_template = null }) => {
         const { options: { url, api_key }, body } = remoteRequest(remoteOptions);
-        const hf = new HfInference(api_key).endpoint(url);
+        const hf = createRemoteClient(api_key, url);
         let conversations = injectSystemMessageWithToolsAndDocuments(messages, chat_template, tools, documents);
         let message = (await hf.chatCompletion({
             ...body,
@@ -302,7 +302,7 @@ export const getEmbeddings = async (text) => {
 export const getREmbeddings = async (text, remoteOptions) => {
         const { url, api_key, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
         const fullUrl = url + "/v1/embeddings";
-        const hf = new HfInference(api_key).endpoint(fullUrl);
+        const hf = createRemoteClient(api_key, fullUrl);
         let response = await hf.request({
             model: model,
             content: text

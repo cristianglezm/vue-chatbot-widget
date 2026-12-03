@@ -59,7 +59,7 @@ const exportedNames = (source) => {
 const used = {
     '@huggingface/transformers': ['pipeline', 'env', 'TextStreamer', 'mean_pooling', 'RawAudio'],
     'kokoro-js': ['KokoroTTS', 'TextSplitterStream'],
-    '@huggingface/inference': ['HfInference'],
+    '@huggingface/inference': ['InferenceClient'],
     '@huggingface/jinja': ['Template'],
 };
 
@@ -73,8 +73,10 @@ describe('the packages still export what the widget imports', () => {
         });
     });
 
-    // HfInference and `.endpoint()` are marked "for backward compatibility only, will remove soon", the remote path uses them
-    it('@huggingface/inference already has the class that replaces HfInference', () => {
-        expect(exportedNames(entryOf('@huggingface/inference').source).has('InferenceClient')).toBe(true);
+    // the client of a server is built with the endpoint as an option (`new InferenceClient(key, { endpointUrl })`), which every task
+    // reads; `HfInference` and `.endpoint()` are the way that is marked "for backward compatibility only, will remove soon"
+    it('@huggingface/inference takes the endpoint as an option of the client and gives it to every task', () => {
+        const client = readFileSync(path.join(packageDir('@huggingface/inference'), 'dist', 'esm', 'InferenceClient.js'), 'utf8');
+        expect(client).toMatch(/endpointUrl:\s*defaultOptions\.endpointUrl/);
     });
 });

@@ -1,5 +1,5 @@
 import { env } from '@huggingface/transformers';
-import { HfInference } from '@huggingface/inference';
+import { createRemoteClient } from '../../services/remoteClient';
 import { defaultRemoteSpeechOptions } from '../../protocol/defaults';
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { ModelCache, isGPUAvailable } from '../AIUtils';
@@ -89,7 +89,7 @@ export const streamingAudioGen = async (callback) => {
 export const rAudioGen = async (text, remoteOptions) => {
     const { url, api_key, model, voice } = { ...defaultRemoteSpeechOptions(), ...remoteOptions };
     const fullUrl = url + "/v1/audio/speech";
-    const hf = new HfInference(api_key).endpoint(fullUrl);
+    const hf = createRemoteClient(api_key, fullUrl);
     let audio = await hf.textToSpeech({
         "model": model,
         "input": text,
