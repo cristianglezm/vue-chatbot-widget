@@ -1,4 +1,5 @@
 import { settingKey, settingsFor } from '../../repositories/storage';
+import { splitReasoning } from '../../services/reasoning';
 import { defaultChatModelOptions, defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
 import { defineStore, getActivePinia } from 'pinia';
@@ -41,14 +42,17 @@ wm.onResponse('chatbot', (data) => {
                 message.role = "assistant";
                 message.content = data.response;
             }
+            // what a model that thinks wrote while it thought is not the answer: the executor, the history and the voice get the answer
+            // only (a tool call that it wrote in a thought is a thought), and the thought is kept on the message
+            const { content: answer, reasoning } = splitReasoning(message.content);
             // an executor can leave out what it has nothing to say about
-            const { commandsToConfirm = [], textForUser = [], infoForUser = [] } = chatbotStore.executor(message.content) ?? {};
+            const { commandsToConfirm = [], textForUser = [], infoForUser = [] } = chatbotStore.executor(answer) ?? {};
             for(const toConfirm of commandsToConfirm){
                 channel.emit('ChatBotWidget#ConfirmModal', toConfirm);
             }
             const text = [...textForUser].join("\n");
             if(text.trim() !== ""){
-                chatbotStore.addMessage(message.role, text);
+                chatbotStore.addMessage(message.role, text, reasoning ? { text: reasoning, status: 'done' } : undefined);
             }
             const info = [...infoForUser].join("\n");
             if(info.trim() !== ""){
@@ -157,14 +161,16 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         registerWorker(factory){
             this.wm.registerFactory('chatbot', factory);
         },
-        async addMessage(role, message){
+        async addMessage(role, message, reasoning){
             // the ids follow the clock (requestRegenerate compares them) and are unique,
             // several messages can be added in the same millisecond.
             const last = this.chatHistory.at(-1)?.id ?? 0;
             this.chatHistory.push({
                 "id": Math.max(Date.now() + 1, last + 1),
                 "role": role,
-                "content": message
+                "content": message,
+                // what a model that thinks thought: kept for the person to read, never sent back to the model
+                ...(reasoning ? { "reasoning": reasoning } : {})
             });
         },
         async clearMessages(){

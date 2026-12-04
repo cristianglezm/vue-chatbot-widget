@@ -153,3 +153,81 @@ describe('ChatBotStore: the rest of the worker messages', () => {
         expect(emitted('ChatBotWidget#done')).toHaveLength(1);
     });
 });
+
+describe('ChatBotStore: a model that thinks', () => {
+    beforeEach(() => localStorage.clear());
+    const thought = (store) => store.chatHistory.map((m) => m.reasoning);
+
+    it('the answer is the message, and the thought is kept apart, done', async () => {
+        const { store, worker } = await setup();
+        worker.reply(localReply('<think>The user greets me.</think>\n\nHello!'));
+        expect(contents(store)).toEqual([['assistant', 'Hello!']]);
+        expect(thought(store)).toEqual([{ text: 'The user greets me.', status: 'done' }]);
+    });
+
+    it('the same from a server', async () => {
+        const { store, worker } = await setup();
+        store.isLocal = false;
+        worker.reply({ jobType: 'response', response: '<think>plan</think>Hello!' });
+        expect(contents(store)).toEqual([['assistant', 'Hello!']]);
+        expect(thought(store)).toEqual([{ text: 'plan', status: 'done' }]);
+    });
+
+    it('the executor gets the answer and never the thought', async () => {
+        const { store, worker } = await setup();
+        store.executor = vi.fn(() => ({ textForUser: [], infoForUser: [], commandsToConfirm: [] }));
+        worker.reply(localReply('<think>I could <tool_call>{"name":"deleteAllFlowers"}</tool_call></think><tool_call>{"name":"goto"}</tool_call>'));
+        expect(store.executor).toHaveBeenCalledTimes(1);
+        expect(store.executor).toHaveBeenCalledWith('<tool_call>{"name":"goto"}</tool_call>');
+    });
+
+    it('a thought that never closes is not given to the executor either', async () => {
+        const { store, worker } = await setup();
+        store.executor = vi.fn(() => ({ textForUser: [], infoForUser: [], commandsToConfirm: [] }));
+        worker.reply(localReply('<think>I could <tool_call>{"name":"deleteAllFlowers"}</tool_call>'));
+        expect(store.executor).toHaveBeenCalledWith('');
+    });
+
+    it('what the executor makes of the answer is the message that keeps the thought', async () => {
+        const { store, worker } = await setup();
+        store.executor = () => ({ textForUser: ['a', 'b'], infoForUser: ['i'], commandsToConfirm: [] });
+        worker.reply(localReply('<think>plan</think>x'));
+        expect(contents(store)).toEqual([['assistant', 'a\nb'], ['info', 'i']]);
+        expect(thought(store)).toEqual([{ text: 'plan', status: 'done' }, undefined]);
+    });
+
+    it('a reply with no thought has no reasoning at all, not an empty one', async () => {
+        const { store, worker } = await setup();
+        worker.reply(localReply('hello'));
+        expect(store.chatHistory[0]).not.toHaveProperty('reasoning');
+        expect(Object.keys(store.chatHistory[0]).sort()).toEqual(['content', 'id', 'role']);
+    });
+
+    it('an empty thought is not a thought', async () => {
+        const { store, worker } = await setup();
+        worker.reply(localReply('<think></think>hello'));
+        expect(contents(store)).toEqual([['assistant', 'hello']]);
+        expect(store.chatHistory[0]).not.toHaveProperty('reasoning');
+    });
+
+    it('the thought is not sent back to the model: only the role and the text go', async () => {
+        const { store, worker } = await setup();
+        worker.reply(localReply('<think>secret plan</think>Hello!'));
+        worker.posted.length = 0;
+        await store.requestChat({});
+        const sent = JSON.stringify(worker.posted[0].messages);
+        expect(sent).toContain('Hello!');
+        expect(sent).not.toContain('secret plan');
+        expect(sent).not.toContain('reasoning');
+        expect(worker.posted[0].messages).toEqual([{ role: 'assistant', content: 'Hello!' }]);
+    });
+
+    it('addMessage keeps the reasoning that it is given, and only that', async () => {
+        const { store } = await setup();
+        await store.addMessage('assistant', 'a', { text: 't', status: 'done' });
+        await store.addMessage('assistant', 'b');
+        expect(thought(store)).toEqual([{ text: 't', status: 'done' }, undefined]);
+        expect(store.chatHistory[1]).not.toHaveProperty('reasoning');
+    });
+});
+
