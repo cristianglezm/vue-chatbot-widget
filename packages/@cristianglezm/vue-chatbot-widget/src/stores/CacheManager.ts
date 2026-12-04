@@ -9,19 +9,25 @@
  * @param {string} url
  * @returns {string}
  */
-const hostOf = (url) => url.split("/").slice(0, 3).join("/");
+const hostOf = (url: string): string => url.split("/").slice(0, 3).join("/");
 /**
  * @brief the file name of a cached url: its last segment.
  * @param {string} url
  * @returns {string}
  */
-const fileOf = (url) => url.split("/").pop();
+const fileOf = (url: string): string => url.split("/").pop() as string;
 
 export class CacheManager{
+    cacheRequests: readonly Request[];
+    /** The files of each host, one name per host. */
+    cacheHosts: Map<string, string[]>;
+    cacheName: string;
+    isInitialized: boolean;
+    initPromise: Promise<void> | null;
     /**
      * @param {string} cacheName - The name of the cache to manage.
      */
-    constructor(cacheName){
+    constructor(cacheName: string){
         this.cacheRequests = [];
         this.cacheHosts = new Map();
         this.cacheName = cacheName;
@@ -38,7 +44,7 @@ export class CacheManager{
      * This method is called automatically during the construction of the
      * CacheManager instance and will only run once: calls made while it is running wait for the same job.
      */
-    initCache(){
+    initCache(): Promise<void>{
         if(this.isInitialized){
             return Promise.resolve();
         }
@@ -47,9 +53,9 @@ export class CacheManager{
                 this.initPromise = null;
             });
         }
-        return this.initPromise;
+        return this.initPromise as Promise<void>;
     }
-    async #readCache(){
+    async #readCache(): Promise<void>{
         try{
             const currentCache = await caches.open(this.cacheName);
             if(currentCache){
@@ -58,8 +64,8 @@ export class CacheManager{
                 for(const req of this.cacheRequests){
                     const host = hostOf(req.url);
                     const filename = fileOf(req.url);
-                    if(this.cacheHosts.has(host)){
-                        const files = this.cacheHosts.get(host);
+                    const files = this.cacheHosts.get(host);
+                    if(files){
                         if (!files.includes(filename)) {
                             files.push(filename);
                         }
@@ -75,7 +81,7 @@ export class CacheManager{
     /**
      * @brief it reloads the cache
      */
-    async reload(){
+    async reload(): Promise<void>{
         await this.initPromise;
         this.isInitialized = false;
         this.cacheRequests = [];
@@ -86,7 +92,7 @@ export class CacheManager{
      * @brief return how many hosts are in this cache.
      * @returns number
      */
-    size(){
+    size(): number{
         return this.cacheHosts.size;
     }
     /**
@@ -94,7 +100,7 @@ export class CacheManager{
      *
      * @param {string} host - The host whose cached entries should be deleted.
      */
-    async deleteHost(host){
+    async deleteHost(host: string): Promise<void>{
         try{
             const currentCache = await caches.open(this.cacheName);
             if(currentCache && this.cacheHosts.has(host)){
@@ -116,7 +122,7 @@ export class CacheManager{
      * @param {string} host - The host from which to delete the files.
      * @param {string[]} filenames - An array of filenames to delete.
      */
-    async deleteFilesFrom(host, filenames) {
+    async deleteFilesFrom(host: string, filenames: string[]): Promise<void> {
         try{
             const currentCache = await caches.open(this.cacheName);
             if(currentCache){
@@ -130,8 +136,9 @@ export class CacheManager{
                             this.cacheRequests = this.cacheRequests.filter(r => r !== req);
                         }
                         const files = this.cacheHosts.get(host) || [];
-                        this.cacheHosts.set(host, files.filter(file => file !== filename));
-                        if(this.cacheHosts.get(host).length === 0){
+                        const remaining = files.filter(file => file !== filename);
+                        this.cacheHosts.set(host, remaining);
+                        if(remaining.length === 0){
                             this.cacheHosts.delete(host);
                         }
                     }else{
@@ -149,12 +156,13 @@ export class CacheManager{
      * @param {Array} files
      * @returns Boolean
      */
-    hasFiles(host, files){
-        if(!this.cacheHosts.has(host)){
+    hasFiles(host: string, files: string[]): boolean{
+        const known = this.cacheHosts.get(host);
+        if(!known){
             return false;
         }
         for(const file of files){
-            if(!this.cacheHosts.get(host).find( f => f === file)){
+            if(!known.find( f => f === file)){
                 return false;
             }
         }

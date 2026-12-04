@@ -94,6 +94,8 @@ describe('CacheManager.hasFiles', () => {
     });
     it('is false for an unknown host', () => {
         expect(cm.hasFiles(LH, ['config.json'])).toBe(false);
+        // a host that is not in the cache has none of the files, also when there is nothing to ask for
+        expect(cm.hasFiles(LH, [])).toBe(false);
     });
     it('needs the exact name, not a part of it', () => {
         expect(cm.hasFiles(HF, ['config'])).toBe(false);

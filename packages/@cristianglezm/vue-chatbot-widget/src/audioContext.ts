@@ -1,4 +1,4 @@
-let audioContext = null;
+let audioContext: AudioContext | null = null;
 
 /**
  * @brief One AudioContext for everything that has to decode audio.
@@ -6,7 +6,7 @@ let audioContext = null;
  * It is created when something needs it, ie: on a click, browsers do not start it before a user gesture.
  * @returns {AudioContext} The shared AudioContext.
  */
-export const getAudioContext = () => {
-    audioContext ??= new (window.AudioContext || window.webkitAudioContext)();
+export const getAudioContext = (): AudioContext => {
+    audioContext ??= new (window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext)();
     return audioContext;
 };

@@ -1,0 +1,81 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { createPinia, setActivePinia } from 'pinia';
+import mitt from 'mitt';
+import WorkerManager from '../src/stores/WorkerManager';
+import { useErrorStore } from '../src/stores/ErrorStore';
+import { CacheManager } from '../src/stores/CacheManager';
+import { ModelCache, dataURLToBlob, isGPUAvailable } from '../src/stores/AIUtils';
+import { getAudioContext } from '../src/audioContext';
+
+// These modules are TypeScript: this file is checked by `vue-tsc -b`, so a type that is wrong or too narrow fails to compile,
+// and the `@ts-expect-error` lines say what a caller may not do.
+
+describe('WorkerManager is used as typed', () => {
+    it('takes the emitter of the app (mitt) and a factory that makes a Worker', () => {
+        const wm = new WorkerManager(mitt());
+        const fake = { terminate: vi.fn(), postMessage: vi.fn() } as unknown as Worker;
+        wm.registerFactory('chat', () => fake);
+        expect(wm.ensureWorker('chat')).toBe(fake);
+        expect(wm.has('chat')).toBe(true);
+        wm.deleteWorker('chat');
+        expect(wm.has('chat')).toBe(false);
+    });
+
+    it('does not take what is not a channel or a name, or a factory that is not a function', () => {
+        // @ts-expect-error a worker manager needs the emitter
+        expect(() => new WorkerManager()).not.toThrow();
+        const wm = new WorkerManager(mitt());
+        // @ts-expect-error the name of a worker is a string
+        wm.has(1);
+        // @ts-expect-error a factory is a function that returns a Worker
+        expect(() => wm.registerFactory('x', {})).toThrow(TypeError);
+    });
+});
+
+describe('ErrorStore is used as typed', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+
+    it('collects what went wrong, last in is first out', () => {
+        const errors = useErrorStore();
+        errors.push('one');
+        errors.push({ message: 'two' });
+        const length: number = errors.getLength;
+        expect(length).toBe(2);
+        expect(errors.getErrors).toEqual(['one', { message: 'two' }]);
+        errors.pop();
+        expect(errors.getLength).toBe(1);
+        errors.clear();
+        expect(errors.getErrors).toEqual([]);
+    });
+});
+
+describe('CacheManager and the helpers are used as typed', () => {
+    it('a cache manager is for a named cache and says its size and what it has', async () => {
+        vi.stubGlobal('caches', { open: async () => ({ keys: async () => [], delete: async () => true }) });
+        const cm = new CacheManager('some-cache');
+        await cm.initCache();
+        const size: number = cm.size();
+        expect(size).toBe(0);
+        const has: boolean = cm.hasFiles('http://x', ['a']);
+        expect(has).toBe(false);
+        // @ts-expect-error a host is a string
+        cm.hasFiles(1, []);
+        vi.unstubAllGlobals();
+    });
+
+    it('the model cache has a name, and a data url is a blob', () => {
+        expect(new ModelCache().cacheName).toBe('transformers-cache');
+        expect(new ModelCache('mine').cacheName).toBe('mine');
+        const blob: Blob = dataURLToBlob('data:text/plain;base64,aGk=');
+        expect(blob.type).toBe('text/plain');
+        expect(typeof isGPUAvailable()).toBe('boolean');
+    });
+
+    it('the audio context is one, given again', () => {
+        class FakeContext {}
+        vi.stubGlobal('AudioContext', FakeContext);
+        const first = getAudioContext();
+        expect(getAudioContext()).toBe(first);
+        vi.unstubAllGlobals();
+    });
+});

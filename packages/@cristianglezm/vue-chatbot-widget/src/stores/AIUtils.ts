@@ -2,22 +2,23 @@
  * @brief checks if GPU is available
  * @returns Boolean
  */
-export const isGPUAvailable = () => {
-    return !!navigator.gpu;
+export const isGPUAvailable = (): boolean => {
+    return !!(navigator as Navigator & { gpu?: unknown }).gpu;
 };
 /**
  * @class ModelCache
  * @brief simple custom cache to use for transformers.js
  */
 export class ModelCache{
-    constructor(cacheName = 'transformers-cache'){
+    cacheName: string;
+    constructor(cacheName: string = 'transformers-cache'){
       this.cacheName = cacheName;
     }
-    async match(request){
+    async match(request: RequestInfo | URL): Promise<Response | undefined>{
         const cache = await caches.open(this.cacheName);
         return cache.match(request);
     }
-    async put(request, response){
+    async put(request: RequestInfo | URL, response: Response): Promise<void>{
         const cache = await caches.open(this.cacheName);
         return cache.put(request, response);
     }
@@ -27,7 +28,7 @@ export class ModelCache{
  * @param {String} dataURL 
  * @returns {Blob}
  */
-export const dataURLToBlob = (dataURL) => {
+export const dataURLToBlob = (dataURL: string): Blob => {
     const byteString = atob(dataURL.split(',')[1]);
     const mimeString = dataURL.split(',')[0].split(':')[1].split(';')[0];
     const ab = new ArrayBuffer(byteString.length);
