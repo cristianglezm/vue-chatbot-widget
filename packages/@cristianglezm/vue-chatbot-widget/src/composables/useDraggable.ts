@@ -1,24 +1,26 @@
 import { ref, onMounted, onUnmounted } from 'vue';
 
+export interface Point { x: number; y: number }
+
 export const useDraggable = () => {
     const isDragging = ref(false);
-    const position = ref({ x: 0, y: 0 });
-    const offset = ref({ x: 0, y: 0 });
+    const position = ref<Point>({ x: 0, y: 0 });
+    const offset = ref<Point>({ x: 0, y: 0 });
   
-    const setPosition = (pos) => { 
+    const setPosition = (pos: Point): void => { 
           position.value = { 
               x: pos.x,
               y: pos.y,
           };
     };
-    const onMouseDown = (event) => {
+    const onMouseDown = (event: MouseEvent): void => {
       isDragging.value = true;
       offset.value = {
         x: event.clientX - position.value.x,
         y: event.clientY - position.value.y,
       };
     };
-    const onMouseMove = (event) => {
+    const onMouseMove = (event: MouseEvent): void => {
       if (isDragging.value) {
         position.value = {
           x: event.clientX - offset.value.x,
@@ -26,10 +28,10 @@ export const useDraggable = () => {
         };
       }
     };
-    const onMouseUp = () => {
+    const onMouseUp = (): void => {
       isDragging.value = false;
     };
-    const onTouchStart = (event) => {
+    const onTouchStart = (event: TouchEvent): void => {
       isDragging.value = true; 
       const touch = event.touches[0];
       offset.value = { 
@@ -37,7 +39,7 @@ export const useDraggable = () => {
         y: touch.clientY - position.value.y, 
       };
     };
-    const onTouchMove = (event) => {
+    const onTouchMove = (event: TouchEvent): void => {
       if(isDragging.value){ 
         const touch = event.touches[0];
         position.value = { 
@@ -46,7 +48,7 @@ export const useDraggable = () => {
         };
       }
     }; 
-    const onTouchEnd = () => {
+    const onTouchEnd = (): void => {
       isDragging.value = false;
     };
     onMounted(() => {

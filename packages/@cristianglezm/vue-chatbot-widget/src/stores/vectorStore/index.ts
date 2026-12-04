@@ -1,7 +1,14 @@
 import { defineStore } from "pinia";
 import { toRaw } from "vue";
 
-const cosineSimilarity = (vecA, vecB) => {
+/** A tool as the model is told about it: a JSON schema with at least a description, which is what it is found by. */
+export interface VectorTool { description: string; [key: string]: unknown }
+/** The embedding of a text: the numbers of its vector. */
+export type VectorEmbedding = ArrayLike<number>;
+/** An entry of the store and the embedding of its key. */
+export interface EmbeddingEntry { key: string; embeddings: VectorEmbedding }
+
+export const cosineSimilarity = (vecA: VectorEmbedding, vecB: VectorEmbedding): number => {
     if (vecA.length !== vecB.length) {
         throw new Error("vecA and vecB size should be equal.");
     }
@@ -26,10 +33,10 @@ const cosineSimilarity = (vecA, vecB) => {
  */
 export const useVectorStore = defineStore('vectorStore', {
     state: () => ({
-        documents: new Map(),
-        tools: new Map(),
-        tools_embeddings: new Map(),
-        documents_embeddings: new Map()
+        documents: new Map<string, string>(),
+        tools: new Map<string, VectorTool>(),
+        tools_embeddings: new Map<string, VectorEmbedding>(),
+        documents_embeddings: new Map<string, VectorEmbedding>()
     }),
     getters:{
         /**
@@ -37,31 +44,31 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {string} key - The title of the document.
          * @returns {string|undefined} The content of the document, or undefined if not found.
          */
-        getDocument: (state) => (key) =>{
+        getDocument: (state) => (key: string): string | undefined =>{
             return toRaw(state.documents.get(key));
         },
         /**
          * @brief Retrieves all documents as an array of objects.
          * @returns {Array<Object>} An array of document objects with `title` and `content`.
          */
-        getDocuments: (state) => {
+        getDocuments: (state): Array<{ title: string; content: string | undefined }> => {
             return Array.from(state.documents.keys()).map(title => ({ title: title, content: state.documents.get(title) }));
         },
         /**
          * @brief Retrieves all embeddings as an array of objects (key, embeddings)
          * @returns {Array<Object>} an array of { key, embeddings }
          */
-        getDocumentsEmbeddings: (state) => () => {
-            return Array.from(state.documents_embeddings.keys()).map(title => ({ 
+        getDocumentsEmbeddings: (state) => (): EmbeddingEntry[] => {
+            return Array.from(state.documents_embeddings, ([title, embeddings]) => ({ 
                 key: title,
-                embeddings: toRaw(state.documents_embeddings.get(title))
+                embeddings: toRaw(embeddings)
             }));
         },
         /**
          * @brief returns the size of documents
          * @returns {number}
          */
-        getDocumentLength: (state) => {
+        getDocumentLength: (state): number => {
             return state.documents.size;
         },
         /**
@@ -69,38 +76,38 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {string} key - The description of the tool.
          * @returns {string|undefined} The tool or undefined if not found.
          */
-        getTool: (state) => (key) => {
+        getTool: (state) => (key: string): VectorTool | undefined => {
             return state.tools.get(key);
         },
         /**
          * @brief Retrieves all tools as an array of Objects.
          * @returns {Array<Object>} An array of tools.
          */
-        getTools: (state) => {
-            return Array.from(state.tools.keys()).map(key => (toRaw(state.tools.get(key))));
+        getTools: (state): VectorTool[] => {
+            return Array.from(state.tools.values(), tool => toRaw(tool));
         },
         /**
          * @brief Retrieves all embeddings as an array of objects (key, embeddings).
          * @returns {Array<Object>} an array of { key, embeddings }
          */
-        getToolsEmbeddings: (state) => () => {
-            return Array.from(state.tools_embeddings.keys()).map(key => ({ 
+        getToolsEmbeddings: (state) => (): EmbeddingEntry[] => {
+            return Array.from(state.tools_embeddings, ([key, embeddings]) => ({ 
                 key: key, 
-                embeddings: toRaw(state.tools_embeddings.get(key))
+                embeddings: toRaw(embeddings)
             }));
         },
         /**
          * @brief returns the size of tools
          * @returns {number}
          */
-        getToolsLength: (state) => {
+        getToolsLength: (state): number => {
             return state.tools.size;
         },
         /**
          * @brief returns the size of documents + tools
          * @returns {number}
          */
-        getLength: (state) => {
+        getLength: (state): number => {
             return state.tools.size + state.documents.size;
         }
     },
@@ -110,7 +117,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {string} title - The title of the document.
          * @param {string} content - The content of the document.
          */
-        addDocument(title, content){
+        addDocument(title: string, content: string): void{
             this.documents.set(title, content);
         },
         /**
@@ -118,7 +125,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {String} title 
          * @param {Float32Array} embeddings 
          */
-        addDocumentEmbeddings(title, embeddings){
+        addDocumentEmbeddings(title: string, embeddings: VectorEmbedding): void{
             this.documents_embeddings.set(title, embeddings);
         },
         /**
@@ -126,14 +133,14 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {string} title - The title of the document to check.
          * @returns {boolean} `true` if the document exists, otherwise `false`.
          */
-        hasDocument(title){
+        hasDocument(title: string): boolean{
             return this.documents.has(title);
         },
         /**
          * @brief Removes a document from the store by its title.
          * @param {string} title - The title of the document to remove.
          */
-        removeDocument(title){
+        removeDocument(title: string): void{
             this.documents.delete(title);
             // otherwise it would still be retrieved by similarity.
             this.documents_embeddings.delete(title);
@@ -142,7 +149,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @brief Retrieves all document titles (keys).
          * @returns {Array<string>} An array of document titles.
          */
-        documentsKeys(){
+        documentsKeys(): string[]{
             return Array.from(this.documents.keys());
         },
         /**
@@ -152,7 +159,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * const docs = [{ title: 'Doc1', content: 'Content1' }, { title: 'Doc2', content: 'Content2' }];
          * store.map(docs);
          */
-        mapDocuments(documents){
+        mapDocuments(documents: Array<{ title: string; content: string }>): void{
             for(const d of documents){
                 this.documents.set(d.title, d.content);
             }
@@ -163,7 +170,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {Number} threshold - threshold (default 0.5)
          * @returns {Array<String>} the document titles that are similar.
          */
-        retrieveDocuments(embeddings, threshold = 0.5){
+        retrieveDocuments(embeddings: VectorEmbedding, threshold: number = 0.5): string[]{
             let documentsEmbedds = this.getDocumentsEmbeddings();
             let documentsTitles = new Array();
             if(documentsEmbedds){
@@ -181,7 +188,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {String} key - the key of the tool 
          * @param {Object} tool - the Json Schema for tool
          */
-        addTool(key, tool){
+        addTool(key: string, tool: VectorTool): void{
             this.tools.set(key, tool);
         },
         /**
@@ -189,7 +196,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {String} key 
          * @param {Float32Array} embeddings 
          */
-        addToolEmbeddings(key, embeddings){
+        addToolEmbeddings(key: string, embeddings: VectorEmbedding): void{
             this.tools_embeddings.set(key, embeddings);
         },
         /**
@@ -197,14 +204,14 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {String} key - the key of the tool to check
          * @returns {boolean} `true` if the tool exists, otherwise `false`.
          */
-        hasTool(key){
+        hasTool(key: string): boolean{
             return this.tools.has(key);
         },
         /**
          * @brief Removes a tool from the store by its key.
          * @param {string} key - The key of the tool to remove.
          */
-        removeTool(key){
+        removeTool(key: string): void{
             this.tools.delete(key);
             // otherwise it would still be retrieved by similarity, as an undefined.
             this.tools_embeddings.delete(key);
@@ -213,7 +220,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @brief Retrieves all tools names (keys).
          * @returns {Array<string>} An array of tools descriptions.
          */
-        toolsKeys(){
+        toolsKeys(): string[]{
             return Array.from(this.tools.keys());
         },
         /**
@@ -221,7 +228,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {Array<Object>} tools - tools array
          * @param {Function} getKey - Function to get key from tool
          */
-        mapTools(tools, getKey = (tool) => {return tool.description}){
+        mapTools(tools: VectorTool[], getKey: (tool: VectorTool) => string = (tool) => {return tool.description}): void{
             for(const t of tools){
                 this.tools.set(getKey(t), toRaw(t));
             }
@@ -232,7 +239,7 @@ export const useVectorStore = defineStore('vectorStore', {
          * @param {Number} threshold - threshold (default 0.5)
          * @returns {Array<Object>} the tools that are similar.
          */
-        retrieveTools(embeddings, threshold = 0.5){
+        retrieveTools(embeddings: VectorEmbedding, threshold: number = 0.5): VectorTool[]{
             let toolsEmbedds = this.getToolsEmbeddings();
             let tools = new Array();
             if(toolsEmbedds){

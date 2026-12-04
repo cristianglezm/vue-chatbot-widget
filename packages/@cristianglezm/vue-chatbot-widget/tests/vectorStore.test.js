@@ -104,6 +104,57 @@ describe('vectorStore', () => {
         });
     });
 
+    describe('the embeddings that are given back are the ones that were given (the real ones are plain arrays, and the state is reactive)', () => {
+        it('documents: not a proxy, the same array', () => {
+            const given = [1, 0];
+            store.addDocumentEmbeddings('doc', given);
+            const [entry] = store.getDocumentsEmbeddings();
+            expect(isProxy(entry.embeddings)).toBe(false);
+            expect(entry.embeddings).toBe(given);
+        });
+
+        it('tools: not a proxy, the same array', () => {
+            const given = [0, 1];
+            store.addToolEmbeddings('tool', given);
+            const [entry] = store.getToolsEmbeddings();
+            expect(isProxy(entry.embeddings)).toBe(false);
+            expect(entry.embeddings).toBe(given);
+        });
+    });
+
+    // a vector at the angle whose cosine is `c` from (1, 0)
+    const at = (c) => [c, Math.sqrt(1 - c * c)];
+
+    describe('the default threshold is 0.5, for documents and for tools', () => {
+        beforeEach(() => {
+            store.mapTools([{ description: 'just above' }, { description: 'just below' }, { description: 'in between' }]);
+            store.addToolEmbeddings('just above', at(0.55));
+            store.addToolEmbeddings('just below', at(0.45));
+            store.addToolEmbeddings('in between', at(0.58));
+            store.addDocumentEmbeddings('just above', at(0.55));
+            store.addDocumentEmbeddings('just below', at(0.45));
+            store.addDocumentEmbeddings('in between', at(0.58));
+        });
+
+        it('documents: 0.55 is enough, 0.45 is not', () => {
+            expect(store.retrieveDocuments([1, 0])).toEqual(['just above', 'in between']);
+        });
+
+        it('tools: 0.55 is enough, 0.45 is not', () => {
+            expect(store.retrieveTools([1, 0]).map((t) => t.description)).toEqual(['just above', 'in between']);
+        });
+
+        it('a threshold that is given replaces it', () => {
+            expect(store.retrieveDocuments([1, 0], 0.56)).toEqual(['in between']);
+            expect(store.retrieveTools([1, 0], 0.4).map((t) => t.description)).toEqual(['just above', 'just below', 'in between']);
+        });
+
+        it('the threshold of tools is inclusive, as that of documents', () => {
+            store.addToolEmbeddings('just above', [1, 0]);
+            expect(store.retrieveTools([2, 0], 1).map((t) => t.description)).toEqual(['just above']);
+        });
+    });
+
     describe('retrieving by similarity (cosine)', () => {
         beforeEach(() => {
             store.addDocumentEmbeddings('same', vec(1, 0));

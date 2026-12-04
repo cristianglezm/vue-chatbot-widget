@@ -1,11 +1,15 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { createPinia, setActivePinia } from 'pinia';
 import mitt from 'mitt';
+import { defineComponent } from 'vue';
+import { mount } from '@vue/test-utils';
 import WorkerManager from '../src/stores/WorkerManager';
 import { useErrorStore } from '../src/stores/ErrorStore';
 import { CacheManager } from '../src/stores/CacheManager';
 import { ModelCache, dataURLToBlob, isGPUAvailable } from '../src/stores/AIUtils';
 import { getAudioContext } from '../src/audioContext';
+import { useVectorStore } from '../src/stores/vectorStore';
+import { useDraggable } from '../src/composables/useDraggable';
 
 // These modules are TypeScript: this file is checked by `vue-tsc -b`, so a type that is wrong or too narrow fails to compile,
 // and the `@ts-expect-error` lines say what a caller may not do.
@@ -77,5 +81,61 @@ describe('CacheManager and the helpers are used as typed', () => {
         const first = getAudioContext();
         expect(getAudioContext()).toBe(first);
         vi.unstubAllGlobals();
+    });
+});
+
+describe('the vector store is used as typed', () => {
+    beforeEach(() => setActivePinia(createPinia()));
+
+    it('documents are text under a title, tools are schemas with a description, embeddings are numbers', () => {
+        const store = useVectorStore();
+        store.addDocument('How?', 'Like this.');
+        const content: string | undefined = store.getDocument('How?');
+        expect(content).toBe('Like this.');
+        store.addTool('weather', { description: 'weather', name: 'weather', parameters: {} });
+        const tool = store.getTool('weather');
+        expect(tool?.description).toBe('weather');
+        store.addDocumentEmbeddings('How?', new Float32Array([1, 0]));
+        store.addToolEmbeddings('weather', [0, 1]);
+        const titles: string[] = store.retrieveDocuments([1, 0], 0.9);
+        const tools = store.retrieveTools(new Float32Array([0, 1]));
+        expect(titles).toEqual(['How?']);
+        expect(tools.map((t) => t.description)).toEqual(['weather']);
+    });
+
+    it('does not take a title that is not text, a tool with no description, or embeddings that are not numbers', () => {
+        const store = useVectorStore();
+        // checked by the compiler, never run: a call that must not compile would otherwise change the store
+        const mustNotCompile = () => {
+            // @ts-expect-error a title is a string
+            store.hasDocument(1);
+            // @ts-expect-error a tool is found by its description
+            store.addTool('x', { name: 'no description' });
+            // @ts-expect-error embeddings are numbers
+            store.retrieveDocuments('not numbers');
+            // @ts-expect-error the content of a document is text
+            store.addDocument('t', { not: 'text' });
+        };
+        expect(mustNotCompile).toBeTypeOf('function');
+        expect(store.getLength).toBe(0);
+    });
+});
+
+describe('useDraggable is used as typed', () => {
+    it('is given a point, and says where it is and whether it is held', () => {
+        let drag!: ReturnType<typeof useDraggable>;
+        const wrapper = mount(defineComponent({ setup() { drag = useDraggable(); return {}; }, template: '<div/>' }));
+        drag.setPosition({ x: 3, y: 4 });
+        expect(drag.position.value).toEqual({ x: 3, y: 4 });
+        expect(drag.isDragging.value).toBe(false);
+        // checked by the compiler, never run
+        const mustNotCompile = () => {
+            // @ts-expect-error a point has both coordinates
+            drag.setPosition({ x: 1 });
+            // @ts-expect-error the mouse handler takes a mouse event
+            drag.onMouseDown({ touches: [] });
+        };
+        expect(mustNotCompile).toBeTypeOf('function');
+        wrapper.unmount();
     });
 });
