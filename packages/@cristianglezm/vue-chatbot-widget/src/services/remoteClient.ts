@@ -1,3 +1,5 @@
+import { NO_API_KEY } from '../protocol/defaults';
+
 /**
  * The client of a server that speaks the OpenAI protocol (llama.cpp, vLLM, Kokoro-FastAPI, a hosted one): chat, a chat that is
  * streamed, embeddings and speech. It is `fetch` and a parser of the stream, and nothing else: the widget only ever talked to these four
@@ -139,15 +141,16 @@ async function* lines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> 
 }
 
 /**
- * @param apiKey - Sent as a bearer token; no key, no header.
+ * @param apiKey - Sent as a bearer token; no key (nothing, spaces, or the placeholder that the options start with), no header.
  * @param url - The server, with no path: the paths of the protocol are added (`http://localhost:8080`).
  */
 export const createRemoteClient = (apiKey: string, url: string): ServerClient => {
     const base = url.replace(/\/+$/, '');
     const post = async (path: string, body: RequestBody, options?: CallOptions): Promise<Response> => {
         const headers: Record<string, string> = { 'Content-Type': 'application/json' };
-        if(apiKey){
-            headers.Authorization = `Bearer ${apiKey}`;
+        const key = apiKey.trim();
+        if(key && key !== NO_API_KEY){
+            headers.Authorization = `Bearer ${key}`;
         }
         const response = await globalThis.fetch(`${base}${path}`, {
             method: 'POST',

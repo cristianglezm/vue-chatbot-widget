@@ -132,6 +132,14 @@ describe('LLMRemoteOptions: the kind of server', () => {
     });
     afterEach(() => wrapper.unmount());
 
+    it('says what it decides: both speak the OpenAI protocol, and what differs is the options that the server is sent', () => {
+        expect(wrapper.find('label[for="server-kind"]').text()).toBe('Sampling options:');
+        expect(wrapper.findAll('#server-kind option').map((o) => [o.element.value, o.text()])).toEqual([
+            ['llamacpp', 'All: llama.cpp and servers that take extra options'],
+            ['openai', 'Standard only: OpenAI'],
+        ]);
+    });
+
     it('is llama.cpp by default, and every advanced option can be changed', () => {
         expect(wrapper.find('#server-kind').element.value).toBe('llamacpp');
         expect(wrapper.find('#top_k').element.disabled).toBe(false);

@@ -7,6 +7,12 @@ import type { ModelOptions, RemoteChatOptions, RemoteSpeechOptions, SpeechModelO
  * options are edited in place by the panels, so every store starts with a copy of its own. The values of the sampling are the ones
  * that llama.cpp's server starts with.
  */
+/**
+ * What the key of a server is until somebody gives one: the clients of OpenAI want a key to be there, and a server that needs none
+ * ignores it. It is not sent: a header that nobody asked for is one that the browser first asks the server to allow.
+ */
+export const NO_API_KEY = 'sk-no-key-required';
+
 export const defaultChatModelOptions = (): ModelOptions => ({
     host: 'huggingface',
     model: 'HuggingFaceTB/SmolLM2-135M-Instruct',
@@ -16,7 +22,7 @@ export const defaultChatModelOptions = (): ModelOptions => ({
 
 export const defaultRemoteChatOptions = (): RemoteChatOptions => ({
     url: 'http://localhost:8080',
-    api_key: 'sk-no-key-required',
+    api_key: NO_API_KEY,
     model: 'HuggingFaceTB/SmolLM2-135M-Instruct',
     kind: 'llamacpp',
     max_tokens: 256,
@@ -36,7 +42,7 @@ export const defaultSpeechModelOptions = (): SpeechModelOptions => ({
 
 export const defaultRemoteSpeechOptions = (): RemoteSpeechOptions => ({
     url: 'http://localhost:8880',
-    api_key: 'sk-no-key-required',
+    api_key: NO_API_KEY,
     model: 'kokoro',
     voice: 'af_bella',
 });

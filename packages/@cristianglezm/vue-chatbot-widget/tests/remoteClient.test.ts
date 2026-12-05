@@ -58,6 +58,28 @@ describe('the client of a server: what it sends', () => {
         expect(sent[0].headers['content-type']).toBe('application/json');
     });
 
+    it.each([
+        ['the placeholder that the options start with', 'sk-no-key-required'],
+        ['spaces', '   '],
+        ['the placeholder between spaces', ' sk-no-key-required '],
+    ])('%s is no key: no Authorization header (a server with no key does not need it, and the browser asks the server to allow it first)', async (_n, key) => {
+        const sent = serve(json(reply));
+        await createRemoteClient(key, 'http://srv').chat(chat);
+        expect(sent[0].headers).not.toHaveProperty('authorization');
+    });
+
+    it('a key that was pasted with spaces or a line end around it is sent without them', async () => {
+        const sent = serve(json(reply));
+        await createRemoteClient('  sk-real-key\n', 'http://srv').chat(chat);
+        expect(sent[0].headers.authorization).toBe('Bearer sk-real-key');
+    });
+
+    it('a key that only begins like the placeholder is a key', async () => {
+        const sent = serve(json(reply));
+        await createRemoteClient('sk-no-key-required-2', 'http://srv').chat(chat);
+        expect(sent[0].headers.authorization).toBe('Bearer sk-no-key-required-2');
+    });
+
     it('the body is what it was given, as it is, and the caller\'s object is not touched', async () => {
         const sent = serve(json(reply));
         const body = { ...chat, top_k: 40, stop: ['END'] };

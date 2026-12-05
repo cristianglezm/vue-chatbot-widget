@@ -9,7 +9,7 @@
       <input id="llm-url" v-model="data.remoteOptions.url" type="text" @change="saveRemoteOptions">
     </div>
     <div class="labelInputArea">
-      <ToolTip :info="'api key to access the backend if needed (it will be saved to localStorage)'" />
+      <ToolTip :info="'api key to access the backend, if it needs one: the default value means none and is not sent (it will be saved to localStorage)'" />
       <label for="apiKey">API Key: </label>
       <input id="apiKey" v-model="data.remoteOptions.api_key" :placeholder="data.remoteOptions.api_key" type="text" @change="saveRemoteOptions">
     </div>
@@ -19,11 +19,11 @@
       <input id="model" v-model="data.remoteOptions.model" type="text" @change="saveRemoteOptions">
     </div>
     <div class="labelInputArea">
-      <ToolTip :info="'what the server is: it decides which options of the advanced ones are sent to it'" />
-      <label for="server-kind">Server: </label>
+      <ToolTip :info="'every server here speaks the OpenAI API. llama.cpp (and others) also take extra sampling options (top k, min p, repeat penalty); a strict server, OpenAI itself, rejects the options it does not know: pick standard only for it'" />
+      <label for="server-kind">Sampling options: </label>
       <select id="server-kind" v-model="data.remoteOptions.kind" @change="saveRemoteOptions">
-        <option value="llamacpp">llama.cpp</option>
-        <option value="openai">OpenAI compatible</option>
+        <option value="llamacpp">All: llama.cpp and servers that take extra options</option>
+        <option value="openai">Standard only: OpenAI</option>
       </select>
     </div>
     <details style="margin: 10px;">
@@ -69,7 +69,7 @@
   });
   // an option that the server does not take is shown and cannot be changed, with the reason, so that it is not a setting that does nothing
   const takes = (key) => supportedOptions(toServerKind(data.remoteOptions.kind)).includes(key);
-  const reason = (key) => takes(key) ? '' : 'this kind of server does not take this option';
+  const reason = (key) => takes(key) ? '' : 'a server of standard options only does not take this option';
   const saveRemoteOptions = () => {
       ChatBotStore.saveRemoteOptions();
   };

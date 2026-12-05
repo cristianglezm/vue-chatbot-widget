@@ -9,7 +9,7 @@
       <input id="tts-url" v-model="data.remoteOptions.url" type="text" @change="saveRemoteOptions">
     </div>
     <div class="labelInputArea">
-      <ToolTip :info="'api key to access the backend if needed (it will be saved to localStorage)'" />
+      <ToolTip :info="'api key to access the backend, if it needs one: the default value means none and is not sent (it will be saved to localStorage)'" />
       <label for="apiKey">API Key: </label>
       <input id="apiKey" v-model="data.remoteOptions.api_key" :placeholder="data.remoteOptions.api_key" type="text" @change="saveRemoteOptions">
     </div>
