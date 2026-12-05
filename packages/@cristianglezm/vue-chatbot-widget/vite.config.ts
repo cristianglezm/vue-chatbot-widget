@@ -41,7 +41,6 @@ export default defineConfig({
       treeshake: true,
       external: [
         'vue', 
-        '@huggingface/inference', 
         '@huggingface/jinja', 
         '@huggingface/transformers', 
         'kokoro-js', 
@@ -56,7 +55,6 @@ export default defineConfig({
         assetFileNames: 'assets/[name].[hash].[ext]',
         globals:{
             'vue':'Vue',
-            '@huggingface/inference':'HuggingFaceInference',
             '@huggingface/jinja':'HuggingFaceJinja',
             '@huggingface/transformers':'HuggingFaceTranformers',
             'kokoro-js':'KokoroJs',

@@ -21,7 +21,7 @@ const make = (voice = 'af_bella') => {
         stream: vi.fn(() => (async function* () { yield 'chunk'; })()),
     };
     const model = { modelOptions: { host: 'huggingface', model: 'm', device: 'CPU', dtype: 'q8', voice }, getInstance: vi.fn(async () => local) };
-    const client: SpeechClient = { textToSpeech: vi.fn(async () => 'from server') };
+    const client: SpeechClient = { speech: vi.fn(async () => 'from server' as unknown as Blob) };
     const remoteClient = vi.fn(() => client);
     const service = new TTSService({ model, library: { TextSplitterStream: FakeSplitter }, remoteClient });
     return { service, model, local, client, remoteClient, audio };
@@ -106,12 +106,12 @@ describe('TTSService: sentences', () => {
 });
 
 describe('TTSService: a server', () => {
-    it('rGenerate: the client has the key and /v1/audio/speech of the url, and the request is the one the servers know', async () => {
+    it('rGenerate: the client has the key and the url of the server, and the request is the one the servers know', async () => {
         const { service, remoteClient, client } = make();
         const out = await service.rGenerate('say this', { url: 'http://srv:8880', api_key: 'k', model: 'kokoro-x', voice: 'bf_emma' });
         expect(out).toBe('from server');
-        expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv:8880/v1/audio/speech');
-        expect(client.textToSpeech).toHaveBeenCalledWith({
+        expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv:8880');
+        expect(client.speech).toHaveBeenCalledWith({
             model: 'kokoro-x', input: 'say this', voice: 'bf_emma', stream: true, speed: 1.0,
             response_format: 'wav', lang_code: 'a', return_download_link: false,
         });
@@ -120,20 +120,20 @@ describe('TTSService: a server', () => {
     it('rGenerate with nothing is the server and the voice that the options start with', async () => {
         const { service, remoteClient, client } = make();
         await service.rGenerate('hi');
-        expect(remoteClient).toHaveBeenCalledWith('sk-no-key-required', 'http://localhost:8880/v1/audio/speech');
-        expect(client.textToSpeech).toHaveBeenCalledWith(expect.objectContaining({ model: 'kokoro', voice: 'af_bella' }));
+        expect(remoteClient).toHaveBeenCalledWith('sk-no-key-required', 'http://localhost:8880');
+        expect(client.speech).toHaveBeenCalledWith(expect.objectContaining({ model: 'kokoro', voice: 'af_bella' }));
     });
 
     it('rGenerate: an option that is given wins over its default and the others stay', async () => {
         const { service, remoteClient, client } = make();
         await service.rGenerate('hi', { voice: 'am_adam' });
-        expect(remoteClient).toHaveBeenCalledWith('sk-no-key-required', 'http://localhost:8880/v1/audio/speech');
-        expect(client.textToSpeech).toHaveBeenCalledWith(expect.objectContaining({ voice: 'am_adam', model: 'kokoro' }));
+        expect(remoteClient).toHaveBeenCalledWith('sk-no-key-required', 'http://localhost:8880');
+        expect(client.speech).toHaveBeenCalledWith(expect.objectContaining({ voice: 'am_adam', model: 'kokoro' }));
     });
 
     it('a failure of the server is the caller\'s', async () => {
         const { service, client } = make();
-        (client.textToSpeech as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('server down'));
+        (client.speech as ReturnType<typeof vi.fn>).mockRejectedValueOnce(new Error('server down'));
         await expect(service.rGenerate('hi')).rejects.toThrow('server down');
     });
 });

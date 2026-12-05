@@ -3,11 +3,9 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 // what the mocked packages recorded, shared with the factories below
 const hf = vi.hoisted(() => ({ ctor: [], endpoints: [], client: {} }));
 
-vi.mock('@huggingface/inference', () => ({
-    InferenceClient: class {
-        // what a server is asked is the client of the test: the key and the endpoint are what was recorded
-        constructor(apiKey, options) { hf.ctor.push(apiKey); hf.endpoints.push(options?.endpointUrl); return hf.client; }
-    },
+vi.mock('../src/services/remoteClient', () => ({
+    // the client of a server is the one of the test: the key and the url are what was recorded
+    createRemoteClient: (apiKey, url) => { hf.ctor.push(apiKey); hf.endpoints.push(url); return hf.client; },
 }));
 vi.mock('@huggingface/transformers', () => ({ env: {}, RawAudio: class {} }));
 vi.mock('kokoro-js', () => ({ KokoroTTS: class {}, TextSplitterStream: class FakeSplitter { push() {} close() {} async *[Symbol.asyncIterator]() {} } }));
@@ -24,34 +22,34 @@ beforeAll(async () => {
 describe('Kokoro.js: the voice of a server', () => {
     beforeEach(() => {
         Object.assign(hf, { ctor: [], endpoints: [] });
-        hf.client = { textToSpeech: vi.fn(async () => 'a blob') };
+        hf.client = { speech: vi.fn(async () => 'a blob') };
     });
 
-    it('asks <url>/v1/audio/speech with the options it is given', async () => {
+    it('asks the server of the url with the options it is given', async () => {
         const options = { url: 'http://srv', api_key: 'k', model: 'm', voice: 'v' };
         expect(await fns.rAudioGen('hello', options)).toBe('a blob');
         expect(hf.ctor).toEqual(['k']);
-        expect(hf.endpoints).toEqual(['http://srv/v1/audio/speech']);
-        expect(hf.client.textToSpeech).toHaveBeenCalledWith(expect.objectContaining({ model: 'm', input: 'hello', voice: 'v' }));
+        expect(hf.endpoints).toEqual(['http://srv']);
+        expect(hf.client.speech).toHaveBeenCalledWith(expect.objectContaining({ model: 'm', input: 'hello', voice: 'v' }));
     });
 
     it('completes the options it is given with the defaults that a new store starts with', async () => {
         await fns.rAudioGen('hello', { voice: 'am_adam' });
         expect(hf.ctor).toEqual(['sk-no-key-required']);
-        expect(hf.endpoints).toEqual(['http://localhost:8880/v1/audio/speech']);
-        expect(hf.client.textToSpeech).toHaveBeenCalledWith(expect.objectContaining({ model: 'kokoro', voice: 'am_adam' }));
+        expect(hf.endpoints).toEqual(['http://localhost:8880']);
+        expect(hf.client.speech).toHaveBeenCalledWith(expect.objectContaining({ model: 'kokoro', voice: 'am_adam' }));
     });
 
     it('without options it asks localhost with the default voice', async () => {
         await fns.rAudioGen('hello');
-        expect(hf.endpoints).toEqual(['http://localhost:8880/v1/audio/speech']);
-        expect(hf.client.textToSpeech).toHaveBeenCalledWith(expect.objectContaining({ model: 'kokoro', voice: 'af_bella' }));
+        expect(hf.endpoints).toEqual(['http://localhost:8880']);
+        expect(hf.client.speech).toHaveBeenCalledWith(expect.objectContaining({ model: 'kokoro', voice: 'af_bella' }));
     });
 
     it('a value that was given is kept even when it is empty or 0-like', async () => {
         await fns.rAudioGen('hello', { api_key: '', voice: '' });
         expect(hf.ctor).toEqual(['']);
-        expect(hf.client.textToSpeech).toHaveBeenCalledWith(expect.objectContaining({ voice: '' }));
+        expect(hf.client.speech).toHaveBeenCalledWith(expect.objectContaining({ voice: '' }));
     });
 });
 

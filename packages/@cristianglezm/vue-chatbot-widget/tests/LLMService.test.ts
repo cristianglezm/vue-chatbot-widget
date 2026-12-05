@@ -19,9 +19,9 @@ const fakeModel = (reply: unknown = [{ generated_text: 'answer' }]) => {
 
 const fakeServer = () => {
     const client = {
-        chatCompletion: vi.fn(async () => ({ choices: [{ message: { content: 'from server' } }] })),
-        chatCompletionStream: vi.fn(async function* () { yield { choices: [{ delta: { content: 'a' } }] }; }),
-        request: vi.fn(async () => [{ index: 1, embedding: [[1, 2], [3, 4]] }]),
+        chat: vi.fn(async () => ({ choices: [{ message: { content: 'from server' } }] })),
+        chatStream: vi.fn(async function* () { yield { choices: [{ delta: { content: 'a' } }] }; }),
+        embeddings: vi.fn(async () => [{ index: 1, embedding: [[1, 2], [3, 4]] }] as unknown),
     } satisfies RemoteClient;
     const remoteClient = vi.fn(() => client);
     return { client, remoteClient };
@@ -150,7 +150,7 @@ describe('LLMService: a server', () => {
         const text = await service.rChat(messages, { url: 'http://srv', api_key: 'k', model: 'm', kind: 'openai', top_k: 10, max_tokens: 5 });
         expect(text).toBe('from server');
         expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv');
-        const body = (client.chatCompletion.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
+        const body = (client.chat.mock.calls[0] as unknown[])[0] as Record<string, unknown>;
         expect(body).toMatchObject({ model: 'm', messages, max_tokens: 5 });
         expect(body).not.toHaveProperty('top_k');
     });
@@ -164,16 +164,17 @@ describe('LLMService: a server', () => {
     it('rChat with a template sends the template rendered here, as messages', async () => {
         const { service, client } = make();
         await service.rChat(messages, {}, { tools, chat_template: template });
-        const sent = ((client.chatCompletion.mock.calls[0] as unknown[])[0] as { messages: unknown }).messages;
+        const sent = ((client.chat.mock.calls[0] as unknown[])[0] as { messages: unknown }).messages;
         expect(sent).toEqual([{ role: 'user', content: 'hi\ntool weather' }]);
     });
 
     it('rStreamingChat gives the callback the pieces that have text, and returns them all', async () => {
         const server = fakeServer();
-        server.client.chatCompletionStream = vi.fn(async function* () {
+        server.client.chatStream = vi.fn(async function* () {
             yield { choices: [{ delta: { content: 'He' } }] };
             yield { choices: [] };
             yield { choices: [{ delta: {} }] };
+            yield { choices: [{ finish_reason: 'stop' } as never] };
             yield {};
             yield { choices: [{ delta: { content: 'llo' } }] };
         }) as never;
@@ -183,11 +184,41 @@ describe('LLMService: a server', () => {
         expect(callback.mock.calls).toEqual([['He'], ['llo']]);
     });
 
-    it('rEmbeddings asks /v1/embeddings of the url, and takes the embedding that the response says', async () => {
+    it('rEmbeddings asks the server of the url, and takes the embedding that the response says (the shape of llama.cpp)', async () => {
         const { service, remoteClient, client } = make();
         expect(await service.rEmbeddings('text', { url: 'http://srv', api_key: 'k', model: 'm' })).toEqual([3, 4]);
-        expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv/v1/embeddings');
-        expect(client.request).toHaveBeenCalledWith({ model: 'm', content: 'text' });
+        expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv');
+        expect(client.embeddings).toHaveBeenCalledWith({ model: 'm', content: 'text' });
+    });
+
+    it.each([
+        ['the shape of OpenAI', { object: 'list', data: [{ object: 'embedding', index: 0, embedding: [0.1, 0.2, 0.3] }] }, [0.1, 0.2, 0.3]],
+        ['the shape of llama.cpp with a vector for each index', [{ index: 1, embedding: [[1, 2], [3, 4]] }], [3, 4]],
+        ['the shape of llama.cpp with no index: the first', [{ embedding: [[5, 6]] }], [5, 6]],
+        ['the shape of llama.cpp with a flat vector', [{ index: 0, embedding: [7, 8] }], [7, 8]],
+    ])('rEmbeddings reads %s', async (_n, response, expected) => {
+        const server = fakeServer();
+        server.client.embeddings = vi.fn(async () => response as unknown);
+        const { service } = make({ remote: server });
+        expect(await service.rEmbeddings('t', {})).toEqual(expected);
+    });
+
+    it.each([
+        ['nothing', null], ['an empty list', []], ['an empty data', { data: [] }], ['text', 'nope'],
+        ['a vector of text', { data: [{ embedding: ['a'] }] }], ['an index that is not there', [{ index: 5, embedding: [[1]] }]],
+        ['an empty vector', { data: [{ embedding: [] }] }],
+    ])('rEmbeddings says it when the server answers %s: no vector is made up', async (_n, response) => {
+        const server = fakeServer();
+        server.client.embeddings = vi.fn(async () => response as unknown);
+        const { service } = make({ remote: server });
+        await expect(service.rEmbeddings('t', {})).rejects.toThrow('a shape that is not known');
+    });
+
+    it('rChat gives an empty text for a reply that has none (a server that answered only its thinking)', async () => {
+        const server = fakeServer();
+        server.client.chat = vi.fn(async () => ({ choices: [{ message: { content: null, reasoning_content: 'thinking' } }] })) as never;
+        const { service } = make({ remote: server });
+        expect(await service.rChat(messages, {})).toBe('');
     });
 });
 

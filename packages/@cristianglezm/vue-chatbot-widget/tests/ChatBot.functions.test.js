@@ -3,11 +3,9 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 // what the mocked packages recorded, shared with the factories below
 const hf = vi.hoisted(() => ({ ctor: [], endpoints: [], streamers: [], client: {} }));
 
-vi.mock('@huggingface/inference', () => ({
-    InferenceClient: class {
-        // what a server is asked is the client of the test: the key and the endpoint are what was recorded
-        constructor(apiKey, options) { hf.ctor.push(apiKey); hf.endpoints.push(options?.endpointUrl); return hf.client; }
-    },
+vi.mock('../src/services/remoteClient', () => ({
+    // the client of a server is the one of the test: the key and the url are what was recorded
+    createRemoteClient: (apiKey, url) => { hf.ctor.push(apiKey); hf.endpoints.push(url); return hf.client; },
 }));
 vi.mock('@huggingface/transformers', () => ({
     pipeline: vi.fn(), env: {}, mean_pooling: vi.fn(), RawAudio: class {},
@@ -50,7 +48,7 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
 
     beforeEach(() => {
         Object.assign(hf, { ctor: [], endpoints: [], streamers: [] });
-        hf.client = { chatCompletion: vi.fn(), chatCompletionStream: vi.fn(), request: vi.fn() };
+        hf.client = { chat: vi.fn(), chatStream: vi.fn(), embeddings: vi.fn() };
         pipeline.mockReset();
         mean_pooling.mockReset();
         ChatBot.instance = null;
@@ -156,14 +154,14 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
     });
 
     describe('chat, remote', () => {
-        const completion = (content) => hf.client.chatCompletion.mockResolvedValue({ choices: [{ message: { content } }] });
+        const completion = (content) => hf.client.chat.mockResolvedValue({ choices: [{ message: { content } }] });
 
         it('asks the server of the options, with their defaults, and returns the text', async () => {
             completion('hello');
             expect(await fns.rChat(messages, {}, {})).toBe('hello');
             expect(hf.ctor).toEqual(['sk-no-key-required']);
             expect(hf.endpoints).toEqual(['http://localhost:8080']);
-            expect(hf.client.chatCompletion).toHaveBeenCalledWith({
+            expect(hf.client.chat).toHaveBeenCalledWith({
                 model: 'HuggingFaceTB/SmolLM2-135M-Instruct', messages, max_tokens: 256, temperature: 0.8, min_p: 0.05, top_p: 0.95, top_k: 40,
             });
         });
@@ -171,7 +169,7 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
         it('completes the options it is given with the defaults that a new store starts with', async () => {
             completion('hello');
             await fns.rChat(messages, { temperature: 0 }, {});
-            expect(hf.client.chatCompletion).toHaveBeenCalledWith({
+            expect(hf.client.chat).toHaveBeenCalledWith({
                 model: 'HuggingFaceTB/SmolLM2-135M-Instruct', messages, max_tokens: 256, temperature: 0, min_p: 0.05, top_p: 0.95, top_k: 40,
             });
         });
@@ -181,13 +179,13 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
             await fns.rChat(messages, { url: 'http://srv', api_key: 'k', max_tokens: 10, temperature: 1, min_p: 0.1, top_p: 0.5, top_k: 5, model: 'm' }, {});
             expect(hf.ctor).toEqual(['k']);
             expect(hf.endpoints).toEqual(['http://srv']);
-            expect(hf.client.chatCompletion).toHaveBeenCalledWith({ model: 'm', messages, max_tokens: 10, temperature: 1, min_p: 0.1, top_p: 0.5, top_k: 5 });
+            expect(hf.client.chat).toHaveBeenCalledWith({ model: 'm', messages, max_tokens: 10, temperature: 1, min_p: 0.1, top_p: 0.5, top_k: 5 });
         });
 
         it('with tools, documents and a template the server gets the rendered messages (the real template)', async () => {
             completion('hello');
             await fns.rChat(messages, {}, { tools, documents, chat_template: TEMPLATE });
-            const sent = hf.client.chatCompletion.mock.calls[0][0].messages;
+            const sent = hf.client.chat.mock.calls[0][0].messages;
             expect(sent[0]).toEqual({ role: 'system', content: 'Tools: weather; Docs: doc a,doc b' });
             expect(sent[1]).toEqual({ role: 'user', content: 'hi' });
         });
@@ -196,18 +194,18 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
         it('the generation prompt is not sent as an empty assistant message', async () => {
             completion('hello');
             await fns.rChat(messages, {}, { tools, documents, chat_template: TEMPLATE });
-            expect(hf.client.chatCompletion.mock.calls[0][0].messages.map((m) => m.role)).toEqual(['system', 'user']);
+            expect(hf.client.chat.mock.calls[0][0].messages.map((m) => m.role)).toEqual(['system', 'user']);
         });
 
         it.each([['only tools', { tools }], ['only documents', { documents }]])('%s and a template: it is used', async (_name, extra) => {
             completion('hello');
             await fns.rChat(messages, {}, { ...extra, chat_template: TEMPLATE });
-            expect(hf.client.chatCompletion.mock.calls[0][0].messages[0].role).toBe('system');
+            expect(hf.client.chat.mock.calls[0][0].messages[0].role).toBe('system');
         });
     });
 
     describe('streaming chat, remote', () => {
-        const chunks = (...list) => hf.client.chatCompletionStream.mockImplementation(async function* () { yield* list; });
+        const chunks = (...list) => hf.client.chatStream.mockImplementation(async function* () { yield* list; });
         const content = (text) => ({ choices: [{ delta: { content: text } }] });
 
         it('gives the callback every piece of text and returns all of it', async () => {
@@ -222,13 +220,13 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
             await fns.rStreamingChat(messages, vi.fn(), { url: 'http://srv', api_key: 'k', model: 'm', max_tokens: 7 }, {});
             expect(hf.ctor).toEqual(['k']);
             expect(hf.endpoints).toEqual(['http://srv']);
-            expect(hf.client.chatCompletionStream).toHaveBeenCalledWith(expect.objectContaining({ model: 'm', messages, max_tokens: 7 }));
+            expect(hf.client.chatStream).toHaveBeenCalledWith(expect.objectContaining({ model: 'm', messages, max_tokens: 7 }));
         });
 
         it('with tools and a template the server gets the rendered messages', async () => {
             chunks(content('x'));
             await fns.rStreamingChat(messages, vi.fn(), {}, { tools, chat_template: TEMPLATE });
-            expect(hf.client.chatCompletionStream.mock.calls[0][0].messages.map((m) => m.role)).toEqual(['system', 'user']);
+            expect(hf.client.chatStream.mock.calls[0][0].messages.map((m) => m.role)).toEqual(['system', 'user']);
         });
     });
 
@@ -258,31 +256,34 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
             expect(tensor.normalize).toHaveBeenCalled();
         });
 
-        it('remote: asks <url>/v1/embeddings', async () => {
-            hf.client.request.mockResolvedValue([{ index: 0, embedding: [[0.1, 0.2]] }]);
+        it('remote: asks <url>', async () => {
+            hf.client.embeddings.mockResolvedValue([{ index: 0, embedding: [[0.1, 0.2]] }]);
             expect(await fns.getREmbeddings('some text', { url: 'http://srv', api_key: 'k', model: 'm' })).toEqual([0.1, 0.2]);
             expect(hf.ctor).toEqual(['k']);
-            expect(hf.endpoints).toEqual(['http://srv/v1/embeddings']);
-            expect(hf.client.request).toHaveBeenCalledWith({ model: 'm', content: 'some text' });
+            expect(hf.endpoints).toEqual(['http://srv']);
+            expect(hf.client.embeddings).toHaveBeenCalledWith({ model: 'm', content: 'some text' });
         });
 
         it('remote: without options it asks localhost, with the key and the model of a new store', async () => {
-            hf.client.request.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
+            hf.client.embeddings.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
             await fns.getREmbeddings('some text');
-            expect(hf.endpoints).toEqual(['http://localhost:8080/v1/embeddings']);
+            expect(hf.endpoints).toEqual(['http://localhost:8080']);
             expect(hf.ctor).toEqual(['sk-no-key-required']);
-            expect(hf.client.request).toHaveBeenCalledWith({ model: 'HuggingFaceTB/SmolLM2-135M-Instruct', content: 'some text' });
+            expect(hf.client.embeddings).toHaveBeenCalledWith({ model: 'HuggingFaceTB/SmolLM2-135M-Instruct', content: 'some text' });
         });
 
         it('remote: completes the options it is given with the same defaults', async () => {
-            hf.client.request.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
+            hf.client.embeddings.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
             await fns.getREmbeddings('some text', { url: 'http://srv' });
-            expect(hf.endpoints).toEqual(['http://srv/v1/embeddings']);
+            expect(hf.endpoints).toEqual(['http://srv']);
             expect(hf.ctor).toEqual(['sk-no-key-required']);
         });
 
-        // todo: response[0].embedding[index] reads the shape of the native /embedding of llama.cpp; the OpenAI shape of
-        // /v1/embeddings is { data: [{ embedding: [...], index }] } and would throw
-        it.todo('remote: reads the OpenAI shape of /v1/embeddings (to check against the servers)');
+        // the shape of llama.cpp (`[{ index, embedding: [[...]] }]`, asked with `content`) was the only one that was read, and the one of
+        // OpenAI (`{ data: [{ embedding: [...] }] }`) threw: a server that answers it works now
+        it('remote: reads the OpenAI shape of /v1/embeddings as well', async () => {
+            hf.client.embeddings.mockResolvedValue({ object: 'list', data: [{ object: 'embedding', index: 0, embedding: [0.25, 0.5] }] });
+            expect(await fns.getREmbeddings('some text', { url: 'http://srv' })).toEqual([0.25, 0.5]);
+        });
     });
 });

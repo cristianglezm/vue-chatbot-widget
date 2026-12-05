@@ -1,6 +1,7 @@
 import { defaultRemoteSpeechOptions } from '../protocol/defaults';
 import type { RemoteSpeechOptions, SpeechModelOptions } from '../protocol/types';
 import type { ModelService } from './ModelService';
+import type { ServerClient } from './remoteClient';
 
 /** Cuts a text into the sentences that are spoken one by one: pushed to, closed, and read. */
 export interface SentenceSplitter extends AsyncIterable<string> {
@@ -15,9 +16,7 @@ export interface LocalSpeechModel {
 }
 
 /** The part of the client of a server that speech uses: the audio of a text. */
-export interface SpeechClient {
-    textToSpeech(args: Record<string, unknown>): Promise<unknown>;
-}
+export type SpeechClient = Pick<ServerClient, 'speech'>;
 
 export interface TTSLibrary {
     /** What cuts a text into sentences: the one of kokoro-js. It is given so that this service touches no library. */
@@ -71,7 +70,7 @@ export class TTSService {
     /** The audio of a text from a server (`/v1/audio/speech` of the url of the options). */
     rGenerate(text: string, remoteOptions?: Partial<RemoteSpeechOptions>): Promise<unknown> {
         const { url, api_key, model, voice } = { ...defaultRemoteSpeechOptions(), ...remoteOptions };
-        return this.#deps.remoteClient(api_key, url + '/v1/audio/speech').textToSpeech({
+        return this.#deps.remoteClient(api_key, url).speech({
             model,
             input: text,
             voice,

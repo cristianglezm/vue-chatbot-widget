@@ -5,6 +5,7 @@ import type { RemoteChatOptions } from '../protocol/types';
 import { formatToChatML, renderForServer, usesTemplate } from './chatPrompt';
 import type { PromptMessage } from './chatPrompt';
 import type { ModelService } from './ModelService';
+import type { ServerClient } from './remoteClient';
 
 type Config = Record<string, unknown>;
 
@@ -20,11 +21,29 @@ export interface LocalChatModel {
 interface Normalizable { normalize(p: number, dim: number): unknown }
 
 /** The server of the options: the part of the client that chat and embeddings use. */
-export interface RemoteClient {
-    chatCompletion(args: Config): Promise<{ choices: Array<{ message: { content: string } }> }>;
-    chatCompletionStream(args: Config): AsyncIterable<{ choices?: Array<{ delta: { content?: string } }> }>;
-    request(args: Config): Promise<Array<{ index: number; embedding: number[][] }>>;
-}
+export type RemoteClient = Pick<ServerClient, 'chat' | 'chatStream' | 'embeddings'>;
+
+const isVector = (value: unknown): value is number[] => Array.isArray(value) && value.length > 0 && value.every((n) => typeof n === 'number');
+
+/**
+ * The vector in what a server answers to embeddings: the shape of OpenAI (`{ data: [{ embedding: [...] }] }`), or the one of llama.cpp when
+ * it is asked with `content` (`[{ index, embedding: [[...]] }]`, which is the one that the widget has always been written against).
+ */
+const vectorOf = (response: unknown): number[] => {
+    if(Array.isArray(response)){
+        const { index = 0, embedding } = (response[0] ?? {}) as { index?: number; embedding?: unknown };
+        const vector = isVector(embedding) ? embedding : (Array.isArray(embedding) ? embedding[index] : undefined);
+        if(isVector(vector)){
+            return vector;
+        }
+    }else{
+        const embedding = (response as { data?: Array<{ embedding?: unknown }> } | null)?.data?.[0]?.embedding;
+        if(isVector(embedding)){
+            return embedding;
+        }
+    }
+    throw new Error('The server answered embeddings in a shape that is not known.');
+};
 
 /** What generation takes from transformers.js: given, not imported, so that this service touches no library. */
 export interface LLMLibrary {
@@ -116,8 +135,8 @@ export class LLMService {
     /** A reply from a server: its text. */
     async rChat(messages: PromptMessage[], remoteOptions: Partial<RemoteChatOptions> | undefined, { tools = null, documents = null, chat_template = null }: ChatContext = {}): Promise<string> {
         const { client, body } = this.#remote(remoteOptions);
-        const reply = await client.chatCompletion({ ...body, messages: renderForServer(messages, chat_template, tools, documents) });
-        return reply.choices[0].message.content;
+        const reply = await client.chat({ ...body, messages: renderForServer(messages, chat_template, tools, documents) });
+        return reply.choices[0].message.content ?? '';
     }
 
     /** A reply from a server, given to `callback` as it is written; it returns all of it. */
@@ -127,8 +146,8 @@ export class LLMService {
     ): Promise<string> {
         const { client, body } = this.#remote(remoteOptions);
         let out = '';
-        for await(const chunk of client.chatCompletionStream({ ...body, messages: renderForServer(messages, chat_template, tools, documents) })){
-            const content = chunk.choices?.[0]?.delta.content;
+        for await(const chunk of client.chatStream({ ...body, messages: renderForServer(messages, chat_template, tools, documents) })){
+            const content = chunk.choices?.[0]?.delta?.content;
             if(content){
                 out += content;
                 callback(content);
@@ -150,7 +169,6 @@ export class LLMService {
     /** The embedding of a text from a server (`/v1/embeddings` of the url of the options). */
     async rEmbeddings(text: string, remoteOptions: Partial<RemoteChatOptions> | undefined): Promise<number[]> {
         const { url, api_key, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
-        const response = await this.#deps.remoteClient(api_key, url + '/v1/embeddings').request({ model, content: text });
-        return response[0].embedding[response[0].index];
+        return vectorOf(await this.#deps.remoteClient(api_key, url).embeddings({ model, content: text }));
     }
 }

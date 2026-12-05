@@ -2,11 +2,9 @@ import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
 
 const hf = vi.hoisted(() => ({ ctor: [], endpoints: [], streamers: [], client: {} }));
 
-vi.mock('@huggingface/inference', () => ({
-    InferenceClient: class {
-        // what a server is asked is the client of the test: the key and the endpoint are what was recorded
-        constructor(apiKey, options) { hf.ctor.push(apiKey); hf.endpoints.push(options?.endpointUrl); return hf.client; }
-    },
+vi.mock('../src/services/remoteClient', () => ({
+    // the client of a server is the one of the test: the key and the url are what was recorded
+    createRemoteClient: (apiKey, url) => { hf.ctor.push(apiKey); hf.endpoints.push(url); return hf.client; },
 }));
 vi.mock('@huggingface/transformers', () => ({
     pipeline: vi.fn(), env: {}, mean_pooling: vi.fn(), RawAudio: class {},
@@ -32,9 +30,9 @@ describe('the generation options reach the request', () => {
     beforeEach(() => {
         Object.assign(hf, { ctor: [], endpoints: [], streamers: [] });
         hf.client = {
-            chatCompletion: vi.fn().mockResolvedValue({ choices: [{ message: { content: 'ok' } }] }),
-            chatCompletionStream: vi.fn().mockImplementation(async function* () { yield { choices: [{ delta: { content: 'ok' } }] }; }),
-            request: vi.fn(),
+            chat: vi.fn().mockResolvedValue({ choices: [{ message: { content: 'ok' } }] }),
+            chatStream: vi.fn().mockImplementation(async function* () { yield { choices: [{ delta: { content: 'ok' } }] }; }),
+            embeddings: vi.fn(),
         };
         model = vi.fn(async () => [{ generated_text: 'x' }]);
         model.tokenizer = Object.assign(vi.fn(), { apply_chat_template: vi.fn(async () => 'RENDERED') });
@@ -72,7 +70,7 @@ describe('the generation options reach the request', () => {
     describe('remote', () => {
         const sentBy = async (options) => {
             await fns.rChat(messages, options, {});
-            const { model: _m, messages: _msgs, ...body } = hf.client.chatCompletion.mock.calls[0][0];
+            const { model: _m, messages: _msgs, ...body } = hf.client.chat.mock.calls[0][0];
             return body;
         };
 
@@ -102,7 +100,7 @@ describe('the generation options reach the request', () => {
 
         it('the streaming request takes the same options', async () => {
             await fns.rStreamingChat(messages, vi.fn(), { kind: 'openai', min_p: 0.3, stop: ['x'] }, {});
-            const { model: _m, messages: _msgs, ...body } = hf.client.chatCompletionStream.mock.calls[0][0];
+            const { model: _m, messages: _msgs, ...body } = hf.client.chatStream.mock.calls[0][0];
             expect(body).toEqual({ max_tokens: 256, temperature: 0.8, top_p: 0.95, stop: ['x'] });
         });
     });
