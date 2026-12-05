@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { mountWithPinia } from './helpers/mountWithPinia';
 import { createPinia, setActivePinia } from 'pinia';
 import mitt from 'mitt';
 
@@ -34,7 +34,7 @@ const CASES = [
 describe.each(CASES)('%s: the options', (name, storeName, STORAGE, prefix, defaultModel) => {
     let emitter, store, wrapper;
     const mountIt = () => {
-        wrapper = mount(mods[name], { props: { emitter }, global: { stubs: { CacheManager: true } } });
+        wrapper = mountWithPinia(mods[name], { props: { emitter }, global: { stubs: { CacheManager: true } } });
         return wrapper;
     };
     const set = async (sel, value) => {
@@ -259,8 +259,8 @@ describe('the two option panels in the same page', () => {
         vi.useFakeTimers();
         setActivePinia(createPinia());
         const emitter = mitt();
-        const a = mount(mods.ChatBotModelOptions, { props: { emitter }, attachTo: document.body, global: { stubs: { CacheManager: true } } });
-        const b = mount(mods.KokoroModelOptions, { props: { emitter }, attachTo: document.body, global: { stubs: { CacheManager: true } } });
+        const a = mountWithPinia(mods.ChatBotModelOptions, { props: { emitter }, attachTo: document.body, global: { stubs: { CacheManager: true } } });
+        const b = mountWithPinia(mods.KokoroModelOptions, { props: { emitter }, attachTo: document.body, global: { stubs: { CacheManager: true } } });
         const ids = [...document.querySelectorAll('[id]')].map((e) => e.id);
         expect(ids.filter((id, i) => ids.indexOf(id) !== i)).toEqual([]);
         for (const w of [a, b]) {
@@ -279,7 +279,7 @@ describe('KokoroModelOptions: voices', () => {
     it('lists every voice once and saves the chosen one', async () => {
         vi.useFakeTimers();
         setActivePinia(createPinia());
-        wrapper = mount(mods.KokoroModelOptions, { props: { emitter: mitt() }, global: { stubs: { CacheManager: true } } });
+        wrapper = mountWithPinia(mods.KokoroModelOptions, { props: { emitter: mitt() }, global: { stubs: { CacheManager: true } } });
         const values = wrapper.findAll('#kokoro-voice-select option').map((o) => o.element.value);
         expect(new Set(values).size).toBe(values.length);
         await wrapper.find('#kokoro-voice-select').setValue('am_adam');
@@ -290,7 +290,7 @@ describe('KokoroModelOptions: voices', () => {
         vi.useFakeTimers();
         cache.size = 1;
         setActivePinia(createPinia());
-        wrapper = mount(mods.KokoroModelOptions, { props: { emitter: mitt() }, global: { stubs: { CacheManager: true } } });
+        wrapper = mountWithPinia(mods.KokoroModelOptions, { props: { emitter: mitt() }, global: { stubs: { CacheManager: true } } });
         const btn = () => wrapper.findAll('button.safe-button').find((b) => b.text() === 'Manage voices cache');
         await btn().trigger('click');
         expect(wrapper.findAllComponents({ name: 'CacheManager' })).toHaveLength(1);

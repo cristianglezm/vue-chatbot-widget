@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { mountWithPinia } from './helpers/mountWithPinia';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@huggingface/transformers', () => ({
@@ -31,7 +31,7 @@ describe.each(CASES)('%s', (name, storeName, STORAGE, urlId, defaultUrl) => {
     beforeEach(() => {
         setActivePinia(createPinia());
         store = mods[storeName]();
-        wrapper = mount(mods[name]);
+        wrapper = mountWithPinia(mods[name]);
     });
     afterEach(() => wrapper.unmount());
 
@@ -67,7 +67,7 @@ describe.each(CASES)('%s', (name, storeName, STORAGE, urlId, defaultUrl) => {
     it('a second instance shows the options the first one saved (shared store)', async () => {
         await wrapper.find('#model').setValue('shared');
         await wrapper.find('#model').trigger('change');
-        const second = mount(mods[name]);
+        const second = mountWithPinia(mods[name]);
         expect(second.find('#model').element.value).toBe('shared');
         second.unmount();
     });
@@ -78,7 +78,7 @@ describe('LLMRemoteOptions: advanced options', () => {
     beforeEach(() => {
         setActivePinia(createPinia());
         store = mods.chatStore();
-        wrapper = mount(mods.LLMRemoteOptions);
+        wrapper = mountWithPinia(mods.LLMRemoteOptions);
     });
     afterEach(() => wrapper.unmount());
 
@@ -101,7 +101,7 @@ describe('TTSRemoteOptions: voice', () => {
     it('lists every voice once and saves the chosen one', async () => {
         setActivePinia(createPinia());
         const store = mods.kokoroStore();
-        const wrapper = mount(mods.TTSRemoteOptions);
+        const wrapper = mountWithPinia(mods.TTSRemoteOptions);
         const values = wrapper.findAll('#kokoro-voice-select option').map((o) => o.element.value);
         expect(values.filter((v, i) => values.indexOf(v) !== i)).toEqual([]);
         await wrapper.find('#kokoro-voice-select').setValue('bm_fable');
@@ -112,10 +112,10 @@ describe('TTSRemoteOptions: voice', () => {
 
     it('offers the same voices as the local Kokoro options', async () => {
         setActivePinia(createPinia());
-        const tts = mount(mods.TTSRemoteOptions);
+        const tts = mountWithPinia(mods.TTSRemoteOptions);
         vi.resetModules();
         const KMO = (await import('../src/components/KokoroModelOptions.vue')).default;
-        const local = mount(KMO, { props: { emitter: { on() {}, off() {}, emit() {} } }, global: { stubs: { CacheManager: true } } });
+        const local = mountWithPinia(KMO, { props: { emitter: { on() {}, off() {}, emit() {} } }, global: { stubs: { CacheManager: true } } });
         const names = (w) => w.findAll('#kokoro-voice-select option').map((o) => o.element.value).sort();
         expect(names(tts)).toEqual(names(local));
         tts.unmount(); local.unmount();
@@ -128,7 +128,7 @@ describe('LLMRemoteOptions: the kind of server', () => {
         localStorage.clear();
         setActivePinia(createPinia());
         store = mods.chatStore();
-        wrapper = mount(mods.LLMRemoteOptions);
+        wrapper = mountWithPinia(mods.LLMRemoteOptions);
     });
     afterEach(() => wrapper.unmount());
 

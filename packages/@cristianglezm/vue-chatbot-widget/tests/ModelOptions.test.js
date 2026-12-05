@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeAll, beforeEach } from 'vitest';
-import { mount } from '@vue/test-utils';
+import { mountWithPinia } from './helpers/mountWithPinia';
 import { createPinia, setActivePinia } from 'pinia';
 import mitt from 'mitt';
 
@@ -36,7 +36,7 @@ describe.each([
         emitter = mitt();
         loads = [];
         emitter.on(LOAD, (payload) => loads.push(payload));
-        wrapper = mount(Component, { props: { emitter }, global: { plugins: [] } });
+        wrapper = mountWithPinia(Component, { props: { emitter }, global: { plugins: [] } });
     });
 
     it('asks to load the model', async () => {
