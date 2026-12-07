@@ -102,7 +102,8 @@ describe('the prefix of the keys', () => {
 
     // `initStores` is the one place that is told the prefix, as an app would
     const storesWith = (options = {}) => {
-        const pinia = initStores({ pinia: h.createPinia(), ...options });
+        // no models: these tests are about the keys, and on the hub a saved model that the list does not have is replaced (tests of the models)
+        const pinia = initStores({ pinia: h.createPinia(), models: [], ...options });
         h.setActivePinia(pinia);
         return { pinia, chat: useChatBotStore(pinia), kokoro: useKokoroStore(pinia) };
     };

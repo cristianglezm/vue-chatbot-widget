@@ -12,7 +12,11 @@
     <div id="chatbot-model-option" class="option-box labelInputArea">
       <ToolTip :info="'model to download'" />
       <label for="chatbot-model-id"> Model: </label>
-      <input id="chatbot-model-id" v-model="data.modelOptions.model" type="text" :class="{'disabled': !isLocalHost}" :disabled="isLocalHost === false" :placeholder="data.defaultModel" @change="onChange()">
+      <!-- on the hub the model is one of the list of the app (a select); on the local host it is typed; with no list, or one model, it is fixed -->
+      <select v-if="hasChoice" id="chatbot-model-id" v-model="data.modelOptions.model" class="styled-select" name="models" @change="onModelChange()">
+        <option v-for="entry in models" :key="entry.id" :value="entry.id">{{ entry.label || entry.id }}</option>
+      </select>
+      <input v-else id="chatbot-model-id" v-model="data.modelOptions.model" type="text" :class="{'disabled': !isLocalHost}" :disabled="isLocalHost === false" :placeholder="data.defaultModel" @change="onChange()">
     </div>
     <div id="chatbot-device-option" class="option-box labelInputArea">
       <ToolTip :info="'where to run the model'" />
@@ -49,6 +53,7 @@
   import { CacheManager as CM } from '../stores/CacheManager';
   import CacheManager from './CacheManager.vue';
   import ToolTip from './ToolTip.vue';
+  import { CHAT_DTYPES, defaultModelId } from '../services/modelCatalog';
 
   const props = defineProps({
       emitter: {
@@ -68,10 +73,14 @@
     btnTitle: "download / load model"
   });
   let cm = new CM(data.cacheKey);
-  const quants = ["fp32", "fp16", "q8", "int8", "uint8", "q4", "q4f16", "bnb4"];
+  const quants = CHAT_DTYPES;
+  // the models that the app lets the person choose on the hub, and the one that gives way when a model is not in the list
+  const models = ChatBotStore.models;
+  const hubDefault = defaultModelId(models, data.defaultModel);
   const isLocalHost = computed(() => {
     return data.modelOptions.host === 'localhost';
   });
+  const hasChoice = computed(() => !isLocalHost.value && models.length > 1);
   const reloadCache = () => {
     emitter.emit('AppOptions#recalcSpace');
     cm.reload();
@@ -119,9 +128,20 @@
       data.btnTitle = "Download Model";
     }
   };
+  // a model of the list was chosen: it brings its dtype and the way of generating that suit it
+  const onModelChange = () => {
+    ChatBotStore.selectModel(data.modelOptions.model);
+    onChange();
+  };
   const onChange = () => {
-    if(data.modelOptions.model === "" || data.modelOptions.host === "huggingface"){
-      data.modelOptions.model = data.defaultModel;
+    const listed = models.some((entry) => entry.id === data.modelOptions.model);
+    if(data.modelOptions.model === "" || (data.modelOptions.host === "huggingface" && !listed)){
+      // a model that the list does not have (or no model) gives way to the first one, with what suits it; with no list, to the default
+      if(ChatBotStore.applyModel(hubDefault)){
+        ChatBotStore.saveGenerationOptions();
+      }else{
+        data.modelOptions.model = hubDefault;
+      }
     }
     if(hasModelOptionsChanged()){
       data.forceReload = true;

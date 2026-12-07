@@ -18,6 +18,7 @@ import { useVectorStore } from './stores/vectorStore';
 
 import { initStores } from './plugin';
 import type { ChatBotPluginOptions, ChatBotWorkers, WorkerFactory } from './plugin';
+import { BASE_CHAT_MODELS } from './services/modelCatalog';
 
 export {
   ChatBotWidget,
@@ -37,13 +38,14 @@ export {
   useKokoroStore,
   useVectorStore,
   initStores,
+  BASE_CHAT_MODELS,
 };
 export type { ChatBotPluginOptions, ChatBotWorkers, WorkerFactory };
 // what travels between the widget and its workers: the types for those who build a worker or an executor
 export type {
   Role, WireMessage, ToolParameter, Tool, ChatDocument, EmbeddingKind, ModelOptions, SpeechModelOptions,
   RemoteChatOptions, RemoteSpeechOptions, ProgressEvent, ChatJob, ChatEvent, LocalChatResult, SpeechJob, SpeechEvent,
-  Backend, ServerKind, GenerationOptions, GenerationKey, OptionGroup, OptionDef,
+  ChatModelEntry, Backend, ServerKind, GenerationOptions, GenerationKey, OptionGroup, OptionDef,
 } from './protocol';
 
 import { createPinia } from 'pinia';

@@ -1,5 +1,6 @@
 import { settingKey, settingsFor } from '../../repositories/storage';
 import { splitReasoning } from '../../services/reasoning';
+import { modelsFor } from '../../services/modelCatalog';
 import { defaultChatModelOptions, defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
 import { defineStore, getActivePinia } from 'pinia';
@@ -119,17 +120,32 @@ export const useChatBotStore = defineStore('ChatBotStore', {
     state: () => {
         // the settings of the app that made this pinia: where they are kept, and under which keys
         const settings = settingsFor(getActivePinia());
+        // the models that the app lets the person choose on the hub (a copy of its list, not saved: it is the app's every time)
+        const models = modelsFor(getActivePinia());
+        const modelOptions = settings.loadOptions(settings.key(SETTING_MODEL_OPTIONS), defaultChatModelOptions());
+        // how the model in the browser generates; a server's options are in remoteOptions
+        let generationOptions = settings.loadOptions(settings.key(SETTING_GENERATION_OPTIONS), defaultLocalGenerationOptions());
+        // on the hub only the models of the list can be used: one that is saved and is not in it (the list changed) is the first, with what
+        // suits it. Nothing is saved until something is, so opening the page writes nothing. With no list the model is as it was saved.
+        if(modelOptions.host === "huggingface" && models.length > 0 && !models.some((entry) => entry.id === modelOptions.model)){
+            const [first] = models;
+            modelOptions.model = first.id;
+            if(first.dtype){
+                modelOptions.dtype = first.dtype;
+            }
+            generationOptions = { ...defaultLocalGenerationOptions(), ...first.generation };
+        }
         return {
             wm,
             channel,
             settings: markRaw(settings),
+            models: markRaw(models),
             isModelLoaded: false,
             isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
-            modelOptions: settings.loadOptions(settings.key(SETTING_MODEL_OPTIONS), defaultChatModelOptions()),
+            modelOptions,
             oldModelOptions: null,
             remoteOptions: settings.loadOptions(settings.key(SETTING_REMOTE_OPTIONS), defaultRemoteChatOptions()),
-            // how the model in the browser generates; a server's options are in remoteOptions
-            generationOptions: settings.loadOptions(settings.key(SETTING_GENERATION_OPTIONS), defaultLocalGenerationOptions()),
+            generationOptions,
             chatHistory: [],
             executor: (content) => { return {textForUser: [content], infoForUser: [], commandsToConfirm: []}; }
         };
@@ -303,6 +319,35 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         },
         async saveRemoteOptions(){
             this.settings.save(this.settings.key(SETTING_REMOTE_OPTIONS), this.remoteOptions);
+        },
+        /**
+         * Makes a model of the list the model, with the dtype and the way of generating that suit it (what the entry does not say is the
+         * dtype that was chosen and greedy decoding with 256 tokens). It does not save: it is for what must happen at once.
+         * @returns {boolean} - If the model is in the list (when it is not, nothing changes).
+         */
+        applyModel(id){
+            const entry = this.models.find((model) => model.id === id);
+            if(!entry){
+                return false;
+            }
+            this.modelOptions.model = entry.id;
+            if(entry.dtype){
+                this.modelOptions.dtype = entry.dtype;
+            }
+            this.generationOptions = { ...defaultLocalGenerationOptions(), ...entry.generation };
+            return true;
+        },
+        /**
+         * Chooses a model of the list, and saves the model and the way of generating. A model that is not in the list is not chosen.
+         * @returns {Promise<boolean>} - If the model was chosen.
+         */
+        async selectModel(id){
+            if(!this.applyModel(id)){
+                return false;
+            }
+            await this.saveModelOptions();
+            await this.saveGenerationOptions();
+            return true;
         },
         async saveGenerationOptions(){
             this.settings.save(this.settings.key(SETTING_GENERATION_OPTIONS), this.generationOptions);

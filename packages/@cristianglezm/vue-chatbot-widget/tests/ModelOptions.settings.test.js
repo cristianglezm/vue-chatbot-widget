@@ -64,11 +64,17 @@ describe.each(CASES)('%s: the options', (name, storeName, STORAGE, prefix, defau
         expect(JSON.parse(localStorage.getItem(STORAGE))).toEqual(store.modelOptions);
     });
 
-    it('the model can only be edited with the localhost host', async () => {
+    it('the model can only be typed with the localhost host: on the hub it is fixed (the voice) or chosen from the list of the app (the chat)', async () => {
         mountIt();
-        expect(wrapper.find(`#${prefix}-model-id`).element.disabled).toBe(true);
+        const field = () => wrapper.find(`#${prefix}-model-id`);
+        if(prefix === 'chatbot'){
+            expect(field().element.tagName).toBe('SELECT');
+        }else{
+            expect(field().element.disabled).toBe(true);
+        }
         await set(`#${prefix}-host-select`, 'localhost');
-        expect(wrapper.find(`#${prefix}-model-id`).element.disabled).toBe(false);
+        expect(field().element.tagName).toBe('INPUT');
+        expect(field().element.disabled).toBe(false);
     });
 
     it('a custom model is kept with localhost and saved', async () => {

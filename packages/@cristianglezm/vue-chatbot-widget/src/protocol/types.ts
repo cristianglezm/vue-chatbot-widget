@@ -53,6 +53,21 @@ export interface SpeechModelOptions extends ModelOptions {
 }
 
 /** The server of a remote chat model (llama.cpp's, OpenAI's, ...) and how it is asked to sample. */
+/**
+ * A model that the person can choose on the Hugging Face host, as the app lists it. `dtype` and `generation` are what suits that model: its
+ * files exist only in some dtypes, and a model that thinks needs room to think and sampling instead of greedy decoding.
+ * Choosing the model applies them.
+ */
+export interface ChatModelEntry {
+    /** The id on Hugging Face (`onnx-community/Qwen3-0.6B-ONNX`). */
+    id: string;
+    /** What the person reads (the id if there is none). */
+    label?: string;
+    dtype?: string;
+    /** How the model in the browser generates with this model: over greedy decoding and 256 tokens, which is what it does without. */
+    generation?: Partial<GenerationOptions>;
+}
+
 export interface RemoteChatOptions extends GenerationOptions {
     url: string;
     api_key: string;

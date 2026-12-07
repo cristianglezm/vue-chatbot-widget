@@ -113,6 +113,26 @@ app.use(ChatBotPlugin, { pinia, workers, storagePrefix: 'MyApp' });
 
 The keys become `MyAppChatBotModelOptions`, `MyAppKokoroIsLocal`, ... and `MyAppWidgetOptions`. Without `storagePrefix` nothing changes, and what was saved before is still read. The prefix is read when the stores are made, so give it with the plugin options, not afterwards. A storage that is full or blocked is not an error: the settings are used for the session and not saved.
 
+### Which models the person can choose
+
+On the Hugging Face host the chat model is one of a list that your app gives, in a select. Without a list the widget offers a base selection of small models for the web (`BASE_CHAT_MODELS`: SmolLM2 135M, which is the one it always started with, and Qwen3 0.6B). On the local host the model is typed.
+
+```javascript
+import { BASE_CHAT_MODELS } from '@cristianglezm/vue-chatbot-widget';
+
+app.use(ChatBotPlugin, {
+    pinia, workers,
+    models: [
+        { id: 'my-org/my-agent-ONNX', label: 'My agent', dtype: 'q4' },        // the first is the one it starts with
+        ...BASE_CHAT_MODELS,
+        { id: 'onnx-community/Qwen3-0.6B-ONNX', label: 'Qwen3 with more room', dtype: 'q4',
+          generation: { max_tokens: 4096, temperature: 0.6, top_p: 0.95, top_k: 20 } },   // a model listed twice is there once, the first
+    ],
+});
+```
+
+Choosing a model applies its `dtype` and its `generation` (how the model in the browser generates: `max_tokens`, `temperature`, `top_k`, `top_p`, `repeat_penalty`); without `generation` it is greedy decoding with 256 tokens, which is what it always did. **A model that thinks needs both**: room for the thought before the answer begins, and sampling instead of greedy decoding, which makes it repeat. An empty list (`models: []`) keeps the model fixed to the default, as before there were lists. A saved model that is not in the list is the first of it. The ids are the ones of Hugging Face, and the model needs ONNX files that transformers.js can load, in the `dtype` you give.
+
 ## Usage
 
 1. Using System Only

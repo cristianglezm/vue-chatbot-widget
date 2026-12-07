@@ -1,6 +1,8 @@
 import { createPinia } from 'pinia';
 
 import { SettingsRepository, registerSettings } from './repositories/storage';
+import { registerModels } from './services/modelCatalog';
+import type { ChatModelEntry } from './protocol/types';
 import { useChatBotStore } from './stores/ChatBotStore';
 import { useErrorStore } from './stores/ErrorStore';
 import { useKokoroStore } from './stores/KokoroStore';
@@ -33,6 +35,12 @@ export interface ChatBotPluginOptions {
      * already has them keeps the keys they were made with.
      */
     storagePrefix?: string;
+    /**
+     * The models that the person can choose for the chat on the Hugging Face host (a select, on the local host the model is typed). The base
+     * selection of small models for the web if not given (`BASE_CHAT_MODELS`, which can be extended); an empty list keeps the model fixed.
+     * Choosing a model applies its `dtype` and its `generation` (max tokens, sampling). The first is the one the widget starts with.
+     */
+    models?: ChatModelEntry[];
 }
 
 export const initStores = (options: ChatBotPluginOptions = {}) => {
@@ -40,6 +48,7 @@ export const initStores = (options: ChatBotPluginOptions = {}) => {
         options.pinia = createPinia();
     }
     registerSettings(options.pinia, new SettingsRepository({ prefix: options.storagePrefix }));
+    registerModels(options.pinia, options.models);
     // @ts-ignore
     useErrorStore(options.pinia);
     // @ts-ignore

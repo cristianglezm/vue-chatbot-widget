@@ -309,10 +309,11 @@ describe('ChatBotStore: saved options (localStorage)', () => {
     const DEFAULT_GENERATION = { max_tokens: 256, temperature: 0, top_k: 50, top_p: 1, repeat_penalty: 1 };
 
     it('a field that the saved options do not have is the default one (an older save, from before the field existed)', async () => {
-        localStorage.setItem(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, JSON.stringify({ model: 'm' }));
+        // (on the local host: any model is the person's; on the hub only the models of the list are used, which has its own tests)
+        localStorage.setItem(STORAGE_KEY_CHATBOT_MODEL_OPTIONS, JSON.stringify({ host: 'localhost', model: 'm' }));
         localStorage.setItem(STORAGE_KEY_CHATBOT_REMOTE_OPTIONS, JSON.stringify({ url: 'http://srv', temperature: 0 }));
         const { store } = await setup();
-        expect(store.modelOptions).toEqual({ ...DEFAULT_MODEL, model: 'm' });
+        expect(store.modelOptions).toEqual({ ...DEFAULT_MODEL, host: 'localhost', model: 'm' });
         // 0 is a value that was saved, not a missing one
         expect(store.remoteOptions).toEqual({ ...DEFAULT_REMOTE, url: 'http://srv', temperature: 0 });
     });
