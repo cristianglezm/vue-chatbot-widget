@@ -58,13 +58,13 @@ export const useWidgetHarness = () => {
     afterEach(() => h.wrappers.forEach((w) => w.unmount()));
 
     // `options` are the widget's saved options (localStorage), `props` its props
-    h.mountWidget = async ({ options = {}, props = {}, loaded = true, plugins = [] } = {}) => {
+    h.mountWidget = async ({ options = {}, props = {}, loaded = true, plugins = [], stubs = {} } = {}) => {
         localStorage.setItem(OPTIONS_KEY, JSON.stringify({ generateSpeech: false, useEmbeddings: false, threshold: 0.8, ...options }));
         const errors = [];
         const wrapper = shallowMount(h.ChatBotWidget, {
             props: { emitter: h.emitter, greetings: 'Hello, how can I help?', ...props },
             attachTo: document.body,
-            global: { plugins, config: { errorHandler: (e) => errors.push(e) } },
+            global: { plugins, stubs, config: { errorHandler: (e) => errors.push(e) } },
         });
         wrapper.errors = errors;
         h.wrappers.push(wrapper);

@@ -21,14 +21,17 @@ export interface ChatBody extends RequestBody {
     messages: Array<{ role: string; content: string }>;
 }
 
-/** What a chat completion answers: the text of the reply (a server that separates the thinking sends it as `reasoning_content`). */
+/**
+ * What a chat completion answers: the text of the reply. A server that separates the thinking of a model that thinks sends it as
+ * `reasoning_content` (llama.cpp, DeepSeek) or `reasoning` (vLLM, OpenRouter).
+ */
 export interface ChatReply {
-    choices: Array<{ message: { role?: string; content: string | null; reasoning_content?: string | null } }>;
+    choices: Array<{ message: { role?: string; content: string | null; reasoning_content?: string | null; reasoning?: string | null } }>;
 }
 
 /** A piece of a reply that is streamed. */
 export interface ChatChunk {
-    choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null } }>;
+    choices?: Array<{ delta?: { content?: string | null; reasoning_content?: string | null; reasoning?: string | null } }>;
 }
 
 export interface ServerClient {

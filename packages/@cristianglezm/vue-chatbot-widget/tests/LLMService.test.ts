@@ -214,11 +214,98 @@ describe('LLMService: a server', () => {
         await expect(service.rEmbeddings('t', {})).rejects.toThrow('a shape that is not known');
     });
 
-    it('rChat gives an empty text for a reply that has none (a server that answered only its thinking)', async () => {
+    it('rChat gives an empty text for a reply that has no text at all, not "null"', async () => {
         const server = fakeServer();
-        server.client.chat = vi.fn(async () => ({ choices: [{ message: { content: null, reasoning_content: 'thinking' } }] })) as never;
+        server.client.chat = vi.fn(async () => ({ choices: [{ message: { content: null } }] })) as never;
         const { service } = make({ remote: server });
         expect(await service.rChat(messages, {})).toBe('');
+    });
+});
+
+describe('LLMService: a server that sends the thinking apart (llama.cpp does, for a model that thinks)', () => {
+    const delta = (d: Record<string, string>) => ({ choices: [{ delta: d }] });
+    const stream = (chunks: unknown[]) => {
+        const server = fakeServer();
+        server.client.chatStream = vi.fn(async function* () { yield* chunks as never[]; }) as never;
+        return server;
+    };
+    const run = async (chunks: unknown[]) => {
+        const { service } = make({ remote: stream(chunks) });
+        const pieces: string[] = [];
+        const out = await service.rStreamingChat(messages, (t) => pieces.push(t), {});
+        return { pieces, out };
+    };
+
+    it('rChat: the thinking is the <think> text that the rest of the widget splits, before the answer', async () => {
+        const server = fakeServer();
+        server.client.chat = vi.fn(async () => ({ choices: [{ message: { content: 'Hi!', reasoning_content: 'The user greets me.' } }] })) as never;
+        expect(await make({ remote: server }).service.rChat(messages, {})).toBe('<think>The user greets me.</think>Hi!');
+    });
+
+    it.each([
+        ['an empty thought', { content: 'Hi!', reasoning_content: '' }, 'Hi!'],
+        ['a thought that is null', { content: 'Hi!', reasoning_content: null }, 'Hi!'],
+        ['no thought', { content: 'Hi!' }, 'Hi!'],
+        ['only a thought', { content: null, reasoning_content: 'plan' }, '<think>plan</think>'],
+    ])('rChat with %s', async (_n, message, expected) => {
+        const server = fakeServer();
+        server.client.chat = vi.fn(async () => ({ choices: [{ message }] })) as never;
+        expect(await make({ remote: server }).service.rChat(messages, {})).toBe(expected);
+    });
+
+    it('rChat: servers that call it `reasoning` (vLLM, OpenRouter) are the same', async () => {
+        const server = fakeServer();
+        server.client.chat = vi.fn(async () => ({ choices: [{ message: { content: 'Hi!', reasoning: 'plan' } }] })) as never;
+        expect(await make({ remote: server }).service.rChat(messages, {})).toBe('<think>plan</think>Hi!');
+    });
+
+    it('a stream: the tag that opens goes with the first piece of the thought, the one that closes with the first piece of the answer', async () => {
+        const { pieces, out } = await run([
+            delta({ reasoning_content: 'pl' }), delta({ reasoning_content: 'an' }), delta({ content: 'Hel' }), delta({ content: 'lo' }),
+        ]);
+        expect(pieces).toEqual(['<think>pl', 'an', '</think>Hel', 'lo']);
+        expect(out).toBe('<think>plan</think>Hello');
+    });
+
+    it('a stream that ends while the model is thinking ends with the thought open, which is what it is', async () => {
+        const { pieces, out } = await run([delta({ reasoning_content: 'pl' }), delta({ reasoning_content: 'an' })]);
+        expect(pieces).toEqual(['<think>pl', 'an']);
+        expect(out).toBe('<think>plan');
+    });
+
+    it('a stream with no thinking is the same as it was', async () => {
+        const { pieces, out } = await run([delta({ content: 'He' }), delta({ content: 'llo' })]);
+        expect(pieces).toEqual(['He', 'llo']);
+        expect(out).toBe('Hello');
+    });
+
+    it('a piece with the end of a thought and the start of the answer is both, in order', async () => {
+        const { pieces } = await run([delta({ reasoning_content: 'a' }), { choices: [{ delta: { reasoning_content: 'b', content: 'C' } }] }]);
+        expect(pieces).toEqual(['<think>a', 'b', '</think>C']);
+    });
+
+    it('a model that thinks again after it spoke opens a new thought', async () => {
+        const { pieces, out } = await run([
+            delta({ reasoning_content: 'one' }), delta({ content: 'A' }), delta({ reasoning_content: 'two' }), delta({ content: 'B' }),
+        ]);
+        expect(pieces).toEqual(['<think>one', '</think>A', '<think>two', '</think>B']);
+        expect(out).toBe('<think>one</think>A<think>two</think>B');
+    });
+
+    it('pieces with nothing in them are not given', async () => {
+        const { pieces } = await run([delta({ reasoning_content: '' }), delta({ content: '' }), delta({ reasoning_content: 'a' }), delta({ content: 'B' }), { choices: [] }, {}]);
+        expect(pieces).toEqual(['<think>a', '</think>B']);
+    });
+
+    it('the `reasoning` of vLLM and OpenRouter is the same in a stream', async () => {
+        const { out } = await run([delta({ reasoning: 'plan' }), delta({ content: 'Hi' })]);
+        expect(out).toBe('<think>plan</think>Hi');
+    });
+
+    it('what comes out is what splitReasoning reads back: the thought and the answer', async () => {
+        const { splitReasoning } = await import('../src/services/reasoning');
+        const { out } = await run([delta({ reasoning_content: 'plan' }), delta({ content: 'Hi' })]);
+        expect(splitReasoning(out)).toEqual({ content: 'Hi', reasoning: 'plan', thinking: false });
     });
 });
 

@@ -3,6 +3,7 @@ import { toLocalConfig, toRemoteBody, toServerKind } from '../protocol/generatio
 import type { GenerationOptions } from '../protocol/generation';
 import type { RemoteChatOptions } from '../protocol/types';
 import { formatToChatML, renderForServer, usesTemplate } from './chatPrompt';
+import { CLOSE_TAG, OPEN_TAG } from './reasoning';
 import type { PromptMessage } from './chatPrompt';
 import type { ModelService } from './ModelService';
 import type { ServerClient } from './remoteClient';
@@ -135,8 +136,10 @@ export class LLMService {
     /** A reply from a server: its text. */
     async rChat(messages: PromptMessage[], remoteOptions: Partial<RemoteChatOptions> | undefined, { tools = null, documents = null, chat_template = null }: ChatContext = {}): Promise<string> {
         const { client, body } = this.#remote(remoteOptions);
-        const reply = await client.chat({ ...body, messages: renderForServer(messages, chat_template, tools, documents) });
-        return reply.choices[0].message.content ?? '';
+        const { content, reasoning_content, reasoning } = (await client.chat({ ...body, messages: renderForServer(messages, chat_template, tools, documents) })).choices[0].message;
+        // a server that sends the thinking apart: it is the <think> text that everything after this splits, so there is one way to carry it
+        const thought = reasoning_content ?? reasoning;
+        return (thought ? `${OPEN_TAG}${thought}${CLOSE_TAG}` : '') + (content ?? '');
     }
 
     /** A reply from a server, given to `callback` as it is written; it returns all of it. */
@@ -146,11 +149,24 @@ export class LLMService {
     ): Promise<string> {
         const { client, body } = this.#remote(remoteOptions);
         let out = '';
+        // the thinking that a server sends apart is given as the <think> text: the tag that opens goes with the first piece of the thought,
+        // and the one that closes with the first piece of the answer after it, so that what is shown is split as the pieces arrive
+        let thinking = false;
+        const give = (piece: string) => {
+            out += piece;
+            callback(piece);
+        };
         for await(const chunk of client.chatStream({ ...body, messages: renderForServer(messages, chat_template, tools, documents) })){
-            const content = chunk.choices?.[0]?.delta?.content;
+            const delta = chunk.choices?.[0]?.delta;
+            const thought = delta?.reasoning_content ?? delta?.reasoning;
+            if(thought){
+                give(thinking ? thought : OPEN_TAG + thought);
+                thinking = true;
+            }
+            const content = delta?.content;
             if(content){
-                out += content;
-                callback(content);
+                give(thinking ? CLOSE_TAG + content : content);
+                thinking = false;
             }
         }
         return out;

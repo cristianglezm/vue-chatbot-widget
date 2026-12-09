@@ -58,7 +58,8 @@
                   </span>
                 </div>
                 <div class="message-bubble">
-                  {{ message.content }}
+                  <ReasoningBlock v-if="message.reasoning" :text="message.reasoning.text" :streaming="message.reasoning.status === 'streaming'" />
+                  <span class="message-text">{{ message.content }}</span>
                 </div>
               </div>
               <div v-show="message.role === 'assistant' && message.hover" class="reg-btn">
@@ -84,17 +85,18 @@
               </div>
             </div>
           </div>
-          <div v-if="data.pendingMsg.length" class="chat-message">
+          <div v-if="pendingShown" class="chat-message">
             <div class="chat-role">
               <span>
                 assistant
               </span>
             </div>
             <div v-scroll-into-view class="message-bubble">
-              {{ data.pendingMsg }}
+              <ReasoningBlock v-if="pending.thinking || pending.reasoning" :text="pending.reasoning ?? ''" :streaming="pending.thinking" />
+              <span class="message-text">{{ pending.content }}</span>
             </div>
           </div>
-          <div v-if="data.processingMessage && data.pendingMsg.length === 0" id="pending-msg" v-scroll-into-view class="chat-message">
+          <div v-if="data.processingMessage && !pendingShown" id="pending-msg" v-scroll-into-view class="chat-message">
             <div class="chat-role">
               <span>
                 assistant
@@ -347,6 +349,8 @@ import TTSRemoteOptions from './TTSRemoteOptions.vue';
 import MultiProgressNodal from './MultiProgressModal.vue';
 import ConfirmModal from './ConfirmModal.vue';
 import AudioPlayer from './AudioPlayer.vue';
+import ReasoningBlock from './ReasoningBlock.vue';
+import { splitReasoning } from '../services/reasoning';
 import ErrorModal from './ErrorModal.vue';
 
 const { position, onMouseDown, onTouchStart, isDragging, setPosition } = useDraggable();
@@ -477,6 +481,9 @@ const data = reactive({
     pendingMsg: ""
 });
 
+// what is being written, split as it arrives: the thought of a model that thinks apart from its answer, and no tag that is cut in the middle
+const pending = computed(() => splitReasoning(data.pendingMsg, { partial: true }));
+const pendingShown = computed(() => pending.value.content.length > 0 || pending.value.reasoning !== null || pending.value.thinking);
 const chatHistory = computed(() => {
     return ChatBotStore.getChatHistory;
 });
