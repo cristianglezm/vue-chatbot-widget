@@ -17,7 +17,7 @@ export type SpeechJob =
 export type SpeechEvent =
     | { jobType: 'updateBtnTitle'; eventName: string; event: string }
     | { jobType: 'updateProgressBar'; eventName: string; event: ProgressEvent }
-    | { jobType: 'error'; error: unknown }
+    | { jobType: 'error'; error: unknown; aborted?: boolean }
     | { jobType: 'audioResp'; audio: string; text: string }
     | { jobType: 'streamingAudioChunk'; audio: string; text: string }
     | { jobType: 'streamingAudioChunk#done'; text: string };
@@ -26,6 +26,9 @@ export type SpeechEvent =
 export const SPEECH_JOBS = [
     'loadModel', 'reset', 'audioGen', 'streamingAudio', 'rAudioGen', 'rStreamingAudio',
 ] as const satisfies readonly SpeechJob['jobType'][];
+
+/** What the speech worker may add to what it says, when it has it: an error says `aborted` when the wasm runtime gave up. */
+export const SPEECH_OPTIONAL_EVENT_FIELDS = { error: ['aborted'] } as const;
 
 /** What each thing that the speech worker says carries besides its `jobType`. */
 export const SPEECH_EVENT_FIELDS = {

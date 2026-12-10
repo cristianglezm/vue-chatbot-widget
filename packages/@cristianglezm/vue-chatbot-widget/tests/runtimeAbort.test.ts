@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { describeAbort, isRuntimeAbort } from '../src/services/runtimeAbort';
+import { describeAbort, errorEvent, isRuntimeAbort } from '../src/services/runtimeAbort';
 
 describe('isRuntimeAbort', () => {
     it.each([
@@ -40,5 +40,18 @@ describe('describeAbort', () => {
 
     it('copes with options that are missing', () => {
         expect(describeAbort('Aborted()', {}).message).toContain('Model: ?');
+    });
+});
+
+describe('errorEvent', () => {
+    const options = { host: 'huggingface', model: 'org/m', device: 'CPU', dtype: 'q8' };
+    it('is the error as it was, with nothing added, for a failure that is not an abort', () => {
+        const boom = new Error('network down');
+        expect(errorEvent(boom, options)).toEqual({ jobType: 'error', error: boom });
+    });
+    it('says that it aborted, with what was loaded, for the runtime giving up', () => {
+        const event = errorEvent(new Error('Aborted()'), options);
+        expect(event).toMatchObject({ jobType: 'error', aborted: true });
+        expect((event.error as Error).message).toContain('org/m');
     });
 });

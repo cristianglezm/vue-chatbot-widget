@@ -47,11 +47,14 @@ export const CHAT_JOBS = [
     'loadModel', 'reset', 'chat', 'streaming', 'rChat', 'rStreaming', 'embeddings', 'rEmbeddings',
 ] as const satisfies readonly ChatJob['jobType'][];
 
+/** What the chat worker may add to what it says, when it has it: an error says `aborted` when the wasm runtime gave up. */
+export const CHAT_OPTIONAL_EVENT_FIELDS = { error: ['aborted'] } as const;
+
 /** What each thing that the chat worker says carries besides its `jobType`. */
 export const CHAT_EVENT_FIELDS = {
     updateBtnTitle: ['eventName', 'event'],
     updateProgressBar: ['eventName', 'event'],
-    error: ['error', 'aborted'],
+    error: ['error'],
     response: ['response'],
     streaming: ['response'],
     embeddings: ['type', 'text', 'embeddings'],

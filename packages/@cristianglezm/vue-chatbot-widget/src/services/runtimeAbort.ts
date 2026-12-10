@@ -37,3 +37,10 @@ export const describeAbort = (error: unknown, options: LoadedWith): Error => {
         `Model: ${options.model ?? '?'}, host: ${options.host ?? '?'}, device: ${options.device ?? '?'}, dtype: ${options.dtype ?? '?'}. ${hint}`
     );
 };
+
+/**
+ * The message that a worker posts for a job that failed: the error as it was, or, when the runtime aborted, the error that says what
+ * was loaded and `aborted`, so that the store makes the worker again.
+ */
+export const errorEvent = (error: unknown, options: LoadedWith): { jobType: 'error'; error: unknown; aborted?: true } =>
+    isRuntimeAbort(error) ? { jobType: 'error', error: describeAbort(error, options), aborted: true } : { jobType: 'error', error };

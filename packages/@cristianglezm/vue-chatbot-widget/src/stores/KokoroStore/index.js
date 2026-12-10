@@ -28,6 +28,11 @@ wm.onResponse('kokoro', (data) => {
             break;
         case "error":{
             audioFailed(data.error);
+            if(data.aborted){
+                // a wasm runtime that aborted refuses every call until it is made again: a new worker, and the model has to be loaded again
+                wm.restartWorker('kokoro');
+                KokoroStore.isModelLoaded = false;
+            }
         }
             break;
         case "updateProgressBar":{

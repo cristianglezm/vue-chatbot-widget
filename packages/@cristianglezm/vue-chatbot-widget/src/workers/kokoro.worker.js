@@ -1,4 +1,5 @@
 import { Kokoro, speech, audioGen, rAudioGen, streamingAudioGen } from '../stores/KokoroStore/Kokoro';
+import { errorEvent } from '../services/runtimeAbort';
 
 /**
  * @brief Web Worker that manages tasks related to loading a Kokoro model, resetting it, and processing text to audio.
@@ -207,11 +208,8 @@ self.onmessage = async (e) => {
         case "loadModel":{
           try{
                 await loadModel(e.data.modelOptions, e.data.force);
-          }catch(e){
-                self.postMessage({
-                jobType: "error",
-                error: e
-                });
+          }catch(err){
+              self.postMessage(errorEvent(err, e.data.modelOptions));
           }
         }
             break;
@@ -229,22 +227,16 @@ self.onmessage = async (e) => {
         case "audioGen":{
             try{
                 await _audioGen(e);
-            }catch(e){
-                self.postMessage({
-                  jobType: "error",
-                  error: e
-                });
+            }catch(err){
+                self.postMessage(errorEvent(err, Kokoro.modelOptions));
             }
         }
             break;
         case "streamingAudio":{
             try{
                 await _streamingAudioGen(e);
-            }catch(e){
-                self.postMessage({
-                    jobType: "error",
-                    error: e
-                });
+            }catch(err){
+                self.postMessage(errorEvent(err, Kokoro.modelOptions));
             }
         }
             break;

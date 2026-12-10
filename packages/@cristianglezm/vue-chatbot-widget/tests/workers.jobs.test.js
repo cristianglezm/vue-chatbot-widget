@@ -248,3 +248,89 @@ describe('the speech worker: its jobs', () => {
         expect(w.posted[1].error).toBe(boom);
     });
 });
+
+// The wasm runtime says `Aborted(...)` when it gives up, and is dead after it: every local job reports it as such, with what was loaded
+describe('a wasm runtime that aborts', () => {
+    const aborted = new Error('Aborted(). Build with -sASSERTIONS for more info.');
+    const abortedBy = (message) => expect(message).toMatchObject({ jobType: 'error', aborted: true });
+    const says = (message) => {
+        expect(message.error.message).toContain(aborted.message);
+        for(const part of ['org/model', 'huggingface', 'CPU', 'q4']) { expect(message.error.message).toContain(part); }
+    };
+
+    describe('in the chatbot worker', () => {
+        const w = harness('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.js');
+        const failing = (error) => ({
+            chat: vi.fn(async () => { throw error; }),
+            streamingChat: vi.fn(async () => { throw error; }),
+            getEmbeddings: vi.fn(async () => { throw error; }),
+        });
+        afterEach(() => w.unmock());
+
+        it.each([
+            ['chat', { jobType: 'chat', messages }],
+            ['streaming', { jobType: 'streaming', messages }],
+            ['embeddings', { jobType: 'embeddings', texts: ['a'] }],
+        ])('%s: is said, with what was loaded', async (_name, job) => {
+            w.record();
+            await w.setup(failing(aborted));
+            await w.run(job);
+            const error = w.posted.find((m) => m.jobType === 'error');
+            abortedBy(error);
+            says(error);
+        });
+
+        it.each([
+            ['chat', { jobType: 'chat', messages }],
+            ['streaming', { jobType: 'streaming', messages }],
+            ['embeddings', { jobType: 'embeddings', texts: ['a'] }],
+        ])('%s: any other failure is as it was, with no flag', async (_name, job) => {
+            w.record();
+            await w.setup(failing(boom));
+            await w.run(job);
+            expect(w.posted.find((m) => m.jobType === 'error')).toEqual({ jobType: 'error', error: boom });
+        });
+    });
+
+    describe('in the speech worker', () => {
+        const w = harness('Kokoro', '../src/stores/KokoroStore/Kokoro', '../src/workers/kokoro.worker.js');
+        const failing = (error) => ({
+            audioGen: vi.fn(async () => { throw error; }),
+            rAudioGen: vi.fn(async () => { throw error; }),
+            speech: { sentences: async function* () {} },
+            streamingAudioGen: vi.fn(async () => { throw error; }),
+        });
+        afterEach(() => w.unmock());
+
+        it.each([
+            ['audioGen', { jobType: 'audioGen', text: 'hi' }],
+            ['streamingAudio', { jobType: 'streamingAudio', text: 'hi' }],
+        ])('%s: is said, with what was loaded', async (_name, job) => {
+            w.record();
+            await w.setup(failing(aborted));
+            await w.run(job);
+            abortedBy(w.posted[0]);
+            says(w.posted[0]);
+        });
+
+        it.each([
+            ['audioGen', { jobType: 'audioGen', text: 'hi' }],
+            ['streamingAudio', { jobType: 'streamingAudio', text: 'hi' }],
+        ])('%s: any other failure is as it was, with no flag', async (_name, job) => {
+            w.record();
+            await w.setup(failing(boom));
+            await w.run(job);
+            expect(w.posted).toEqual([{ jobType: 'error', error: boom }]);
+        });
+
+        it('loading: is said too, with the model that was being loaded', async () => {
+            w.record();
+            await w.setup(failing(boom));
+            w.loader.getInstance.mockRejectedValue(aborted);
+            await w.run({ jobType: 'loadModel', modelOptions: { ...OPTIONS, model: 'org/voice' } });
+            const error = w.posted.find((m) => m.jobType === 'error');
+            abortedBy(error);
+            expect(error.error.message).toContain('org/voice');
+        });
+    });
+});

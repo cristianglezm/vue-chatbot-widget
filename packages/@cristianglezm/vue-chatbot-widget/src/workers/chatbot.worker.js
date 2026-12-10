@@ -5,7 +5,7 @@ import { rChat } from '../stores/ChatBotStore/ChatBot';
 import { ChatBot } from '../stores/ChatBotStore/ChatBot';
 import { rStreamingChat } from '../stores/ChatBotStore/ChatBot';
 import { streamingChat } from '../stores/ChatBotStore/ChatBot';
-import { describeAbort, isRuntimeAbort } from '../services/runtimeAbort';
+import { errorEvent } from '../services/runtimeAbort';
 /**
  * @brief Web Worker that manages tasks related to loading a chatbot model, resetting it, and processing chat interactions.
  * 
@@ -284,12 +284,7 @@ self.onmessage = async (e) => {
             await loadModel(e.data.modelOptions, e.data.force);
           }catch(err){
             // a wasm runtime that aborted is dead until the worker is made again: say so, and what was loading
-            const aborted = isRuntimeAbort(err);
-            self.postMessage({
-              jobType: "error",
-              error: aborted ? describeAbort(err, e.data.modelOptions) : err,
-              ...(aborted ? { aborted } : {})
-            });
+            self.postMessage(errorEvent(err, e.data.modelOptions));
           }
         }
             break;
@@ -318,11 +313,8 @@ self.onmessage = async (e) => {
         case "streaming":{
             try{
               await streaming(e);
-            }catch(e){
-              self.postMessage({
-                jobType: "error",
-                error: e
-              });
+            }catch(err){
+              self.postMessage(errorEvent(err, ChatBot.modelOptions));
             }
         }
             break;
@@ -340,22 +332,16 @@ self.onmessage = async (e) => {
         case "chat":{
           try{
             await _chat(e);
-          }catch(e){
-            self.postMessage({
-              jobType: "error",
-              error: e
-            });
+          }catch(err){
+            self.postMessage(errorEvent(err, ChatBot.modelOptions));
           }
         }
             break;
         case "embeddings":{
           try{
             await _getEmbeddings(e);
-          }catch(e){
-            self.postMessage({
-              jobType: "error",
-              error: e
-            });
+          }catch(err){
+            self.postMessage(errorEvent(err, ChatBot.modelOptions));
           }
         }
             break;

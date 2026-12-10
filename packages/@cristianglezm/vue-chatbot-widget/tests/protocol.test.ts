@@ -6,7 +6,7 @@
 // A job or a field that is added to a worker and not to the protocol fails here; the other way round fails too.
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
-    CHAT_JOBS, CHAT_EVENT_FIELDS, SPEECH_JOBS, SPEECH_EVENT_FIELDS,
+    CHAT_JOBS, CHAT_EVENT_FIELDS, CHAT_OPTIONAL_EVENT_FIELDS, SPEECH_JOBS, SPEECH_EVENT_FIELDS, SPEECH_OPTIONAL_EVENT_FIELDS,
 } from '../src/protocol';
 import type {
     ChatEvent, ChatJob, ModelOptions, RemoteChatOptions, RemoteSpeechOptions, SpeechEvent, SpeechJob, SpeechModelOptions, WireMessage,
@@ -57,7 +57,8 @@ const routesOf = (file: string) => {
     return [...source.slice(source.indexOf('self.onmessage')).matchAll(/case "(\w+)"/g)].map((m) => m[1]).sort();
 };
 // what a thing that a worker posts carries, without its jobType
-const fieldsOf = (message: { jobType: string }) => Object.keys(message).filter((k) => k !== 'jobType').sort();
+const fieldsOf = (message: { jobType: string }, optional: Record<string, readonly string[]> = {}) =>
+    Object.keys(message).filter((k) => k !== 'jobType' && !(optional[message.jobType] ?? []).includes(k)).sort();
 
 const messages: WireMessage[] = [{ role: 'user', content: 'hi' }];
 const remoteChat: RemoteChatOptions = {
@@ -106,7 +107,7 @@ describe('the chat worker speaks the protocol', () => {
             for(const message of w.posted) {
                 seen.add(message.jobType);
                 expect(Object.keys(CHAT_EVENT_FIELDS), `${job.jobType} posted ${message.jobType}`).toContain(message.jobType);
-                expect(fieldsOf(message), `${job.jobType} -> ${message.jobType}`)
+                expect(fieldsOf(message, CHAT_OPTIONAL_EVENT_FIELDS), `${job.jobType} -> ${message.jobType}`)
                     .toEqual([...CHAT_EVENT_FIELDS[message.jobType]].sort());
             }
             w.unmock();
@@ -200,7 +201,7 @@ describe('the speech worker speaks the protocol', () => {
             for(const message of w.posted) {
                 seen.add(message.jobType);
                 expect(Object.keys(SPEECH_EVENT_FIELDS), `${job.jobType} posted ${message.jobType}`).toContain(message.jobType);
-                expect(fieldsOf(message), `${job.jobType} -> ${message.jobType}`)
+                expect(fieldsOf(message, SPEECH_OPTIONAL_EVENT_FIELDS), `${job.jobType} -> ${message.jobType}`)
                     .toEqual([...SPEECH_EVENT_FIELDS[message.jobType]].sort());
             }
             w.unmock();
