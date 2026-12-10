@@ -140,7 +140,7 @@ const deleteCacheHost = async (host) => {
     .column {
         width: 12.5em;
         padding: 0.625em;
-        border: 0.25em solid lightgreen;
+        border: 0.25em solid var(--cw-lightgreen);
         border-radius: 0.5rem;
         overflow-y: auto;
     }
@@ -159,17 +159,17 @@ const deleteCacheHost = async (host) => {
         border-radius: 19.6rem 20.9rem 9.6rem 8.4rem;
         margin: 0.6rem 0.6rem 0rem 1.25rem;
         cursor: pointer;
-        border-color: whitesmoke;
-        background-color: red;
-        color: whitesmoke;
+        border-color: var(--cw-whitesmoke);
+        background-color: var(--cw-danger);
+        color: var(--cw-whitesmoke);
     }
     .unsafe-button:hover{
-        border-color: red;
-        background-color: whitesmoke;
-        color: red;
+        border-color: var(--cw-danger);
+        background-color: var(--cw-whitesmoke);
+        color: var(--cw-danger);
     }
     button:disabled{
-        background-color: red;
+        background-color: var(--cw-danger);
         opacity: 0.5;
         cursor: not-allowed !important;
     }
@@ -182,9 +182,9 @@ const deleteCacheHost = async (host) => {
         }
     }
     .styled-select{
-        background-color: lightgreen;
-        color: green;
-        border: solid green;
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
+        border: solid var(--cw-green);
         padding: 0.5rem;
         font-size: 1.0rem;
         width: 100%;
@@ -192,22 +192,22 @@ const deleteCacheHost = async (host) => {
         border-radius: 2.5em;
     }
     .styled-select::selection{
-      background-color: green;
-      color:lightgreen;
+      background-color: var(--cw-green);
+      color:var(--cw-lightgreen);
       cursor: pointer;
     }
     .styled-select:focus-within::selection{
-      background-color: lightgreen;
-      color: green;
+      background-color: var(--cw-lightgreen);
+      color: var(--cw-green);
     }
     .styled-select:hover{
-        background-color: lightgreen;
-        color: green;
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
     }
     .styled-select:focus{
         outline: none;
-        background-color: lightgreen;
-        color: green;
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
     }
     .styled-select::after{
         content: '▼';
@@ -217,17 +217,17 @@ const deleteCacheHost = async (host) => {
         transition: 0.2s ease;
     }
     .styled-select select::selection, .styled-select option:checked{
-      background-color: green;
-      color: lightgreen;
+      background-color: var(--cw-green);
+      color: var(--cw-lightgreen);
     }
     .styled-select option:hover{
-      background-color: green;
-      color:lightgreen;
+      background-color: var(--cw-green);
+      color:var(--cw-lightgreen);
       cursor: pointer;
     }
     .styled-select option::selection{
-      background-color: green;
-      color: lightgreen;
+      background-color: var(--cw-green);
+      color: var(--cw-lightgreen);
     }
   </style>
   

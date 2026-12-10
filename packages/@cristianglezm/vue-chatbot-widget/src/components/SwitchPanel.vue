@@ -86,13 +86,13 @@
 
 <style scoped>
 .switch-panel-container{
-    background-color: green;
-    color: lightgreen;
+    background-color: var(--cw-green);
+    color: var(--cw-lightgreen);
     display: flex;
     flex-flow: column nowrap;
 }
 .switch-panel-bar{
-    background-color: green;
+    background-color: var(--cw-green);
     display: flex;
     flex-flow: row nowrap;
     justify-content: space-between;
@@ -106,34 +106,34 @@
     text-align: center;
 }
 .switch-panel-outer{
-    background-color: green;
+    background-color: var(--cw-green);
     width: 50%;
     height: 100%;
     margin: 0px 10px 0px 10px;
 }
 .switch-panel-inner{
-    background-color: green;
-    border: solid lightgreen;
+    background-color: var(--cw-green);
+    border: solid var(--cw-lightgreen);
     border-radius: 50px;
     width: 100%;
     height: 100%;
     display: flex;
-    box-shadow: inset 1px 1px 15px 8px rgb(47, 38, 37);
+    box-shadow: inset 1px 1px 15px 8px var(--cw-shadow-switch);
     transition: justify-content 1.5s ease;
 }
 .switch-panel-ball{
-    background-color: green;
+    background-color: var(--cw-green);
     border-radius: 50%;
     width: 50px;
     height: 50px;
     cursor: pointer;
-    box-shadow: inset 1px 1px 15px 3px lightgreen;
-    filter: drop-shadow(2px 2px 10px rgb(47, 38, 37));
+    box-shadow: inset 1px 1px 15px 3px var(--cw-lightgreen);
+    filter: drop-shadow(2px 2px 10px var(--cw-shadow-switch));
 }
 .switch-panel-ball:hover{
-  background-color: lightgreen;
-  box-shadow: inset 1px 1px 15px 3px black;
-  filter: drop-shadow(2px 2px 10px rgb(47, 38, 37));
+  background-color: var(--cw-lightgreen);
+  box-shadow: inset 1px 1px 15px 3px var(--cw-black);
+  filter: drop-shadow(2px 2px 10px var(--cw-shadow-switch));
 }
 .fade-enter-active, .fade-leave-active {
   transition: opacity 1s ease 1.5s;

@@ -216,8 +216,8 @@
   
   <style scoped>
     .ModelOptions-container{
-      background-color: green;
-      border: solid lightgreen;
+      background-color: var(--cw-green);
+      border: solid var(--cw-lightgreen);
       border-radius: 2rem;
       margin: 1em 1em;
       padding: 1em 1em;
@@ -231,14 +231,14 @@
         border-radius: 19.6rem 20.9rem 9.6rem 8.4rem;
         margin: 0.6rem 0.6rem 0rem 1.25rem;
         cursor: pointer;
-        border-color: lightgreen;
-        background-color: green;
-        color: lightgreen;
+        border-color: var(--cw-lightgreen);
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
     }
     .safe-button:hover{
-        background-color: lightgreen;
-        border-color: green;
-        color: green;
+        background-color: var(--cw-lightgreen);
+        border-color: var(--cw-green);
+        color: var(--cw-green);
     }
     .option-box {
         margin-bottom: 0.6rem;
@@ -254,20 +254,20 @@
     }
     .labelInputArea input[type=text]{
           vertical-align:top;
-          background-color: green;
-          color: lightgreen;
-          border: solid lightgreen;
+          background-color: var(--cw-green);
+          color: var(--cw-lightgreen);
+          border: solid var(--cw-lightgreen);
           border-radius: 8rem;
           margin: 0.125rem 0rem 0rem 0.125rem;
           text-align: center;
-          box-shadow: inset 0rem 0rem 0.3rem 0.125rem black;
+          box-shadow: inset 0rem 0rem 0.3rem 0.125rem var(--cw-black);
           width: 50%;
           font-size: 1.25rem;
       }
       .labelInputArea input[type=radio]{
-          background-color: green;
-          color:lightgreen;
-          border: solid lightgreen;
+          background-color: var(--cw-green);
+          color:var(--cw-lightgreen);
+          border: solid var(--cw-lightgreen);
           border-radius: 1.25rem;
           cursor: pointer;
           display: inline-grid;
@@ -278,7 +278,7 @@
           font-weight: bold;
           -webkit-appearance: none;
           appearance: none;
-          box-shadow: inset 0rem 0rem 0.2rem 0.125rem black;
+          box-shadow: inset 0rem 0rem 0.2rem 0.125rem var(--cw-black);
       }
       .labelInputArea input[type="radio"]::before{
           content: "";
@@ -286,7 +286,7 @@
           height: 0.65em;
           transform: scale(0);
           transition: 120ms transform cubic-bezier(0.175, 0.885, 0.32, 1.275);
-          box-shadow: inset 2em 2em lightgreen;
+          box-shadow: inset 2em 2em var(--cw-lightgreen);
           transform-origin: top left;
           clip-path: circle(9px);
       }
@@ -298,28 +298,28 @@
         cursor: not-allowed;
       }
       .styled-select{
-          background-color: green;
-          color: lightgreen;
-          border: solid lightgreen;
+          background-color: var(--cw-green);
+          color: var(--cw-lightgreen);
+          border: solid var(--cw-lightgreen);
           padding: 0.5rem;
           font-size: 1.25rem;
           cursor: pointer;
-          box-shadow: inset 0rem 0rem 0.3rem 0.125rem black;
+          box-shadow: inset 0rem 0rem 0.3rem 0.125rem var(--cw-black);
           border-radius: 1.25rem;
           text-align: center;
       }
       .styled-select::selection{
-        background-color: green;
-        color:lightgreen;
+        background-color: var(--cw-green);
+        color:var(--cw-lightgreen);
         cursor: pointer;
       }
       .styled-select:hover{
-          background-color: lightgreen;
-          color: green;
+          background-color: var(--cw-lightgreen);
+          color: var(--cw-green);
       }
       .styled-select:focus{
-          background-color: lightgreen;
-          color: green;
+          background-color: var(--cw-lightgreen);
+          color: var(--cw-green);
           border-radius: 2.5em;
           cursor: pointer;
       }
@@ -334,12 +334,12 @@
         transform: rotateX(0.5turn) translateY(-2px);
       }
       .styled-select select::selection, .styled-select option:checked{
-        background-color: green;
-        color: lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
       }
       .styled-select option:hover{
-        background-color: green;
-        color:lightgreen;
+        background-color: var(--cw-green);
+        color:var(--cw-lightgreen);
         cursor: pointer;
       }
       .disabled{

@@ -935,13 +935,13 @@ onUnmounted(() => {
         display: flex;
         flex-flow: column nowrap;
         box-sizing: border-box;
-        background-color: green;
-        color: lightgreen;
-        border: solid lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
+        border: solid var(--cw-lightgreen);
         border-radius: 0.6em;
         z-index: 10;
         box-shadow: 10px 10px 4px 3px rgba(0, 0, 0, 0.4);
-        scrollbar-color: lightgreen rgb(47,50,52);
+        scrollbar-color: var(--cw-lightgreen) var(--cw-scrollbar-track);
         font-family: 'MonaspaceRadon-Regular', Arial, Helvetica, sans-serif;
         font-weight: normal;
     }
@@ -978,21 +978,21 @@ onUnmounted(() => {
         }
     }
     ::backdrop{
-        background-color: white;
+        background-color: var(--cw-white);
         opacity: 0.55;
     }
     .chatbot-Options{
-        background-color: green;
+        background-color: var(--cw-green);
         border-radius: 1em;
-        border: solid lightgreen;
-        color: lightgreen;
+        border: solid var(--cw-lightgreen);
+        color: var(--cw-lightgreen);
         box-shadow: 10px 10px 4px 3px rgba(0, 0, 0, 0.4);
         box-sizing: inherit;
         margin: auto;
         font-weight: normal;
     }
     .close{
-        color: lightgreen;
+        color: var(--cw-lightgreen);
         font-size: 2.3rem;
         font-weight: bold;
         cursor: pointer;
@@ -1001,7 +1001,7 @@ onUnmounted(() => {
         justify-content: end;
     }
     .close:hover{
-        color: black;
+        color: var(--cw-black);
     }
     .fill-content{
         display: flex;
@@ -1041,13 +1041,13 @@ onUnmounted(() => {
         justify-content: space-evenly;
     }
     .chat-box{
-        background-color: rgb(37, 39, 41);
+        background-color: var(--cw-surface);
         overflow-y: auto;
         height: fit-content;
         display: flex;
         flex-flow: column nowrap;
         flex-grow: 1;
-        border-top: solid lightgreen;
+        border-top: solid var(--cw-lightgreen);
         border-bottom-right-radius: 0.5em;
         border-bottom-left-radius: 0.5em;
     }
@@ -1076,16 +1076,16 @@ onUnmounted(() => {
     }
     .status-icon-online::after{
         content: "";
-        background: radial-gradient(circle, white 0%, transparent 60%);
+        background: radial-gradient(circle, var(--cw-white) 0%, transparent 60%);
     }
     .status-icon-offline{
-        box-shadow: 0 0 5px 8px red;
-        color: red;
+        box-shadow: 0 0 5px 8px var(--cw-danger);
+        color: var(--cw-danger);
         animation: pulse-red 2s infinite;
     }
     .status-icon-offline:after{
         content: "";
-        background: radial-gradient(circle, white 0%, transparent 60%);
+        background: radial-gradient(circle, var(--cw-white) 0%, transparent 60%);
     }
     .chat-textarea{
         display: flex;
@@ -1094,14 +1094,14 @@ onUnmounted(() => {
         padding-top: 0.30rem;
         max-width: inherit;
         max-height: inherit;
-        border-top: solid lightgreen;
+        border-top: solid var(--cw-lightgreen);
         padding-bottom: 0.5em;
     }
     .chat-textarea textarea{
-        background-color: green;
-        color: lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
         margin: 0.125em 0em 0em 0.125em;
-        box-shadow: inset 0em 0em 0.3em 0.125em black;
+        box-shadow: inset 0em 0em 0.3em 0.125em var(--cw-black);
         width: 80%;
         font-size: 1.25rem;
         resize: vertical;
@@ -1111,7 +1111,7 @@ onUnmounted(() => {
         max-width: inherit;
     }
     ::placeholder{
-        color: lightgreen;
+        color: var(--cw-lightgreen);
         opacity: 0.5;
     }
     svg{
@@ -1198,14 +1198,14 @@ onUnmounted(() => {
         border-radius: 19.6rem 20.9rem 9.6rem 8.4rem;
         margin: 0rem 0.5rem 0rem 0.5rem;
         cursor: pointer;
-        border-color: lightgreen;
-        background-color: green;
-        color: lightgreen;
+        border-color: var(--cw-lightgreen);
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
     }
     .safe-button:hover{
-        background-color: lightgreen;
-        border-color: green;
-        color: green;
+        background-color: var(--cw-lightgreen);
+        border-color: var(--cw-green);
+        color: var(--cw-green);
     }
     .safe-button:disabled{
         opacity: 0.5;
@@ -1213,19 +1213,19 @@ onUnmounted(() => {
     }
     .bubble-btn{
         font-size: x-large;
-        border: solid 1px lightgreen;
+        border: solid 1px var(--cw-lightgreen);
         border-radius: 25px;
         padding: 2px 5px 2px 5px;
-        box-shadow: inset 1px 1px 10px 2px lightgreen;
+        box-shadow: inset 1px 1px 10px 2px var(--cw-lightgreen);
         cursor: pointer;
         margin-bottom: 20px;
         margin-top: 20px;
     }
     .bubble-btn:hover{
-        background-color: lightgreen;
-        color: green;
-        border: solid 1px green;
-        box-shadow: inset 1px 1px 10px 2px black;
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
+        border: solid 1px var(--cw-green);
+        box-shadow: inset 1px 1px 10px 2px var(--cw-black);
     }
     .bubble-btn:disabled{
         opacity: 0.5;
@@ -1246,7 +1246,7 @@ onUnmounted(() => {
         flex-flow: row nowrap;
         justify-content: center;
         padding: 10px;
-        box-shadow: inset 0px 2px 8px 2px lightgreen;
+        box-shadow: inset 0px 2px 8px 2px var(--cw-lightgreen);
         border-radius: 2em;
         width: 50px;
         height: 25px;
@@ -1262,7 +1262,7 @@ onUnmounted(() => {
     .dot{
         width: 7.5px;
         height: 7.5px;
-        background-color: lightgreen;
+        background-color: var(--cw-lightgreen);
         border-radius: 50%;
         animation: bounce 1.5s infinite;
     }
@@ -1290,7 +1290,7 @@ onUnmounted(() => {
         flex-flow: column nowrap;
         flex-grow: 1;
         overflow-y: auto;
-        scrollbar-color:  lightgreen green;
+        scrollbar-color:  var(--cw-lightgreen) var(--cw-green);
     }
     .chat-message{
         display: flex;
@@ -1303,26 +1303,26 @@ onUnmounted(() => {
     }
     .chat-role{
         font-size: 0.9rem;
-        color: lightgreen;
-        background: green;
+        color: var(--cw-lightgreen);
+        background: var(--cw-green);
         border-radius: 0em 50% 50% 0%;
-        box-shadow: inset 0px 2px 8px 2px lightgreen;
+        box-shadow: inset 0px 2px 8px 2px var(--cw-lightgreen);
         padding: 1.5em;
         opacity: 0.8;
     }
     .chat-role::selection{
-        background-color: lightgreen;
-        color: green;
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
     }
     span::selection{
-        background-color: lightgreen;
-        color: green;
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
     }
     .message-bubble{
-        color: lightgreen;
+        color: var(--cw-lightgreen);
         border-radius: 15px;
         padding: 5px 10px;
-        box-shadow: inset 0px 2px 8px 2px lightgreen;
+        box-shadow: inset 0px 2px 8px 2px var(--cw-lightgreen);
         opacity: 0.8;
         white-space: pre-wrap;
         word-wrap: break-word;
@@ -1330,8 +1330,8 @@ onUnmounted(() => {
         margin-right: 1em;
     }
     .message-bubble::selection{
-        background-color: lightgreen;
-        color: green;
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
     }
     .reg-btn{
         justify-content: flex-end;
@@ -1350,9 +1350,9 @@ onUnmounted(() => {
         margin: 0rem 0rem 0rem 0.93rem;
     }
     .labelInputArea input[type=checkbox]{
-        background-color: green;
-        color:lightgreen;
-        border: solid lightgreen;
+        background-color: var(--cw-green);
+        color:var(--cw-lightgreen);
+        border: solid var(--cw-lightgreen);
         cursor: pointer;
         display: inline-grid;
         place-content: center;
@@ -1362,7 +1362,7 @@ onUnmounted(() => {
         font-weight: bold;
         -webkit-appearance: none;
         appearance: none;
-        box-shadow: inset 0rem 0rem 0.2rem 0.125rem black;
+        box-shadow: inset 0rem 0rem 0.2rem 0.125rem var(--cw-black);
     }
     .labelInputArea input[type="checkbox"]::before {
         content: "";
@@ -1370,7 +1370,7 @@ onUnmounted(() => {
         height: 0.65em;
         transform: scale(0);
         transition: 120ms transform cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        box-shadow: inset 2em 2em lightgreen;
+        box-shadow: inset 2em 2em var(--cw-lightgreen);
         transform-origin: top left;
         clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
     }
@@ -1390,11 +1390,11 @@ onUnmounted(() => {
     }
     @keyframes pulse{
         0%, 100% {
-            box-shadow: 0 0 7.5px 2px whitesmoke;
+            box-shadow: 0 0 7.5px 2px var(--cw-whitesmoke);
             opacity: 1;
         }
         50% {
-            box-shadow: 0 0 10px 4px whitesmoke;
+            box-shadow: 0 0 10px 4px var(--cw-whitesmoke);
             opacity: 0.8;
         }
     }
@@ -1410,11 +1410,11 @@ onUnmounted(() => {
     }
     @keyframes pulse-red{
         0%, 100% {
-            box-shadow: 0 0 7.5px 2px red;
+            box-shadow: 0 0 7.5px 2px var(--cw-danger);
             opacity: 1;
         }
         50% {
-            box-shadow: 0 0 10px 4px red;
+            box-shadow: 0 0 10px 4px var(--cw-danger);
             opacity: 0.8;
         }
     }

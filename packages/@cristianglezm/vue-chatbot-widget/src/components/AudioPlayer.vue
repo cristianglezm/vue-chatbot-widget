@@ -469,11 +469,11 @@ onUnmounted(() => {
 
 <style scoped>
   .audio-player{
-      background-color: rgb(37, 39, 41);
-      color: lightgreen;
+      background-color: var(--cw-surface);
+      color: var(--cw-lightgreen);
   }
   .audio-player-border{
-    border: solid 1px lightgreen;
+    border: solid 1px var(--cw-lightgreen);
     border-radius: 10%;
   }
   .canvas-container{
@@ -523,14 +523,14 @@ onUnmounted(() => {
       border-radius: 19.6rem 20.9rem 9.6rem 8.4rem;
       margin: 0rem 0.5rem 0rem 0.5rem;
       cursor: pointer;
-      border-color: lightgreen;
-      background-color: green;
-      color: lightgreen;
+      border-color: var(--cw-lightgreen);
+      background-color: var(--cw-green);
+      color: var(--cw-lightgreen);
   }
   .safe-button:hover{
-      background-color: lightgreen;
-      border-color: green;
-      color: green;
+      background-color: var(--cw-lightgreen);
+      border-color: var(--cw-green);
+      color: var(--cw-green);
   }
   .safe-button:disabled{
       opacity: 0.5;

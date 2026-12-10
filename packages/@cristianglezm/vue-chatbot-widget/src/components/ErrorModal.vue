@@ -63,13 +63,13 @@ const openModal = (el) => {
         transform: translate(-50%, -50%);
     }
     .ErrorModal{
-        background-color: green;
-        color: lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
         position: fixed;
         border: solid;
-        border-color: lightgreen;
+        border-color: var(--cw-lightgreen);
         border-radius: 0.31rem;
-        box-shadow: 0rem 1rem 2rem 0rem black;
+        box-shadow: 0rem 1rem 2rem 0rem var(--cw-black);
         overflow: auto;
         z-index: 11;
         /* a dialog is placed by the browser (inset 0 and auto margins): centered by .center instead */
@@ -96,21 +96,21 @@ const openModal = (el) => {
         overflow: auto;
     }
     .ErrorModal button{
-        background-color: green;
-        color: lightgreen;
-        border-color: lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
+        border-color: var(--cw-lightgreen);
         position: relative;
         left: 45%;
         margin-bottom: 0.6rem;
         cursor: pointer;
     }
     .ErrorModal button:hover{
-        color: green;
-        border-color: green;
-        background-color: lightgreen;
+        color: var(--cw-green);
+        border-color: var(--cw-green);
+        background-color: var(--cw-lightgreen);
     }
     .close{
-        color: lightgreen;
+        color: var(--cw-lightgreen);
         margin-right: 0.31rem;
         float: right;
         font-size: 2.3rem;
@@ -118,7 +118,7 @@ const openModal = (el) => {
     }
     .close:hover,
     .close:focus{
-        color: black;
+        color: var(--cw-black);
         text-decoration: none;
         cursor: pointer;
     }

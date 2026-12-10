@@ -34,7 +34,7 @@ const toggle = () => { chosen.value = !isOpen.value; };
 .reasoning-block {
   margin: 0 0 0.4rem 0;
   padding-left: 0.6rem;
-  border-left: 2px solid lightgreen;
+  border-left: 2px solid var(--cw-lightgreen);
   font-size: 0.85em;
   opacity: 0.8;
 }

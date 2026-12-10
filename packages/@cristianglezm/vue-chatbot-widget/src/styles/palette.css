@@ -1,0 +1,20 @@
+/*
+ * The colours of the widget. A component asks for one by name, so a host can theme the widget by setting these on :root (or on any
+ * ancestor of the widget) and the defaults are what the widget has always looked like.
+ */
+:root {
+    --cw-green: green;
+    --cw-lightgreen: lightgreen;
+    --cw-black: black;
+    --cw-white: white;
+    --cw-whitesmoke: whitesmoke;
+    /* the dark background of the dialogs */
+    --cw-surface: rgb(37, 39, 41);
+    --cw-danger: red;
+    /* the shadow of the switch between the browser and the server */
+    --cw-shadow-switch: rgb(47, 38, 37);
+    /* the track of the scrollbars */
+    --cw-scrollbar-track: rgb(47, 50, 52);
+    /* the part of a progress bar that is still to be done */
+    --cw-progress-track: rgba(4, 97, 43, 0.986);
+}

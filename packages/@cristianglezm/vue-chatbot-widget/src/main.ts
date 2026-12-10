@@ -1,3 +1,4 @@
+import './styles/palette.css';
 import ChatBotWidget from './components/ChatBotWidget.vue';
 import AudioPlayer from './components/AudioPlayer.vue';
 import CacheManager from './components/CacheManager.vue';

@@ -129,11 +129,11 @@ onBeforeUnmount(() => {
         transform: translate(-50%, -50%);
     }
     .ConfirmModal-container{
-        background-color: green;
-        color: lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
         position: fixed;
         border: solid;
-        border-color: lightgreen;
+        border-color: var(--cw-lightgreen);
         border-radius: 0.31rem;
         box-shadow: 0rem 2rem 4rem 0rem rgba(0,0,0,1);
         overflow: auto;
@@ -153,9 +153,9 @@ onBeforeUnmount(() => {
         font-size: 1.6rem;
     }
     .ConfirmModal-container button{
-        background-color: green;
-        color: lightgreen;
-        border-color: lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
+        border-color: var(--cw-lightgreen);
         position: relative;
         margin-bottom: 0.6rem;
         cursor: pointer;
@@ -179,12 +179,12 @@ onBeforeUnmount(() => {
         }
     }
     .ConfirmModal-container button:hover{
-        border-color: green;
-        background-color: lightgreen;
-        color: green;
+        border-color: var(--cw-green);
+        background-color: var(--cw-lightgreen);
+        color: var(--cw-green);
     }
     .close{
-        color: lightgreen;
+        color: var(--cw-lightgreen);
         margin-right: 1%;
         float: right;
         font-size: 2.3rem;
@@ -192,12 +192,12 @@ onBeforeUnmount(() => {
     }
     .close:hover,
     .close:focus{
-        color: black;
+        color: var(--cw-black);
         text-decoration: none;
         cursor: pointer;
     }
     ::backdrop{
-        background-color: white;
+        background-color: var(--cw-white);
         opacity: 0.55;
     }
 </style>

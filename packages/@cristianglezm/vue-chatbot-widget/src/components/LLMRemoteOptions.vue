@@ -78,24 +78,24 @@
 <style scoped>
   .remote-options-container{
     margin-top: 0.9em;
-    background-color: green;
-    color: lightgreen;
+    background-color: var(--cw-green);
+    color: var(--cw-lightgreen);
   }
   .bubble-btn{
     font-size: x-large;
-    border: solid 1px lightgreen;
+    border: solid 1px var(--cw-lightgreen);
     border-radius: 25px;
     padding: 2px 5px 2px 5px;
-    box-shadow: inset 1px 1px 10px 2px lightgreen;
+    box-shadow: inset 1px 1px 10px 2px var(--cw-lightgreen);
     cursor: pointer;
     margin-bottom: 20px;
     margin-top: 20px;
   }
   .bubble-btn:hover{
-    background-color: lightgreen;
-    color: green;
-    border: solid 1px green;
-    box-shadow: inset 1px 1px 10px 2px black;
+    background-color: var(--cw-lightgreen);
+    color: var(--cw-green);
+    border: solid 1px var(--cw-green);
+    box-shadow: inset 1px 1px 10px 2px var(--cw-black);
   }
   .bubble-btn:disabled{
       opacity: 0.5;
@@ -112,28 +112,28 @@
   }
   .labelInputArea input[type=text]{
         vertical-align:top;
-        background-color: green;
-        color: lightgreen;
-        border: solid lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
+        border: solid var(--cw-lightgreen);
         border-radius: 8rem;
         margin: 0.125rem 0rem 0rem 0.125rem;
         text-align: center;
-        box-shadow: inset 0rem 0rem 0.3rem 0.125rem black;
+        box-shadow: inset 0rem 0rem 0.3rem 0.125rem var(--cw-black);
         width: 50%;
         font-size: 1.25rem;
     }
   .labelInputArea input[type=number]{
       vertical-align:top;
-      background-color: green;
-      color: lightgreen;
-      border: solid lightgreen;
+      background-color: var(--cw-green);
+      color: var(--cw-lightgreen);
+      border: solid var(--cw-lightgreen);
       border-radius: 8rem;
       margin: 0.125rem 0rem 0rem 0.125rem;
       width: 15%;
       text-align: center;
   }
   .settings-box {
-      border: 0.25rem solid lightgreen;
+      border: 0.25rem solid var(--cw-lightgreen);
       padding: 0.6rem;
       margin-bottom: 1.25rem;
       border-radius: 2rem;
@@ -171,7 +171,7 @@
   }
   .labelInputArea input[type=number] {
       appearance: textfield;
-      box-shadow: inset 0rem 0rem 0.3rem 0.125rem black;
+      box-shadow: inset 0rem 0rem 0.3rem 0.125rem var(--cw-black);
   }
 
 </style>

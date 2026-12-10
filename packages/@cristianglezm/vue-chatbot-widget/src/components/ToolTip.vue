@@ -35,8 +35,8 @@ const showing = computed(() => hovering.value || pinned.value);
 
 <style scoped>
     .tipInfo{
-        background-color: green;
-        border: solid lightgreen;
+        background-color: var(--cw-green);
+        border: solid var(--cw-lightgreen);
         border-radius: 1.25rem;
         display: inline-grid;
         text-align: center;
@@ -44,8 +44,8 @@ const showing = computed(() => hovering.value || pinned.value);
         padding-right: 0.3rem;
     }
     .infoBox{
-        background-color: green;
-        border: solid lightgreen;
+        background-color: var(--cw-green);
+        border: solid var(--cw-lightgreen);
         border-radius: 1.25rem;
         float:right;
         position: absolute;

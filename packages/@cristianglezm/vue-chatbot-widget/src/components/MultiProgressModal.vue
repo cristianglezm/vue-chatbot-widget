@@ -203,10 +203,10 @@ function closeModal(){
         transform: translate(-50%, -50%);
     }
     .multiProgress-container{
-        background-color: green;
-        color: lightgreen;
+        background-color: var(--cw-green);
+        color: var(--cw-lightgreen);
         position: fixed;
-        border: solid lightgreen;
+        border: solid var(--cw-lightgreen);
         border-radius: 0.31rem;
         box-shadow: 0rem 1rem 2rem 0rem rgba(0,0,0,0.3);
         overflow: auto;
@@ -226,12 +226,12 @@ function closeModal(){
         }
     }
     .bar-background{
-        background-color: rgba(4, 97, 43, 0.986);
-        box-shadow: inset 0rem 0rem 0.6rem 0.125rem black;
+        background-color: var(--cw-progress-track);
+        box-shadow: inset 0rem 0rem 0.6rem 0.125rem var(--cw-black);
         margin: 0.6rem;
     }
     ::backdrop{
-        background-color: white;
+        background-color: var(--cw-white);
         opacity: 0.55;
     }
 </style>
