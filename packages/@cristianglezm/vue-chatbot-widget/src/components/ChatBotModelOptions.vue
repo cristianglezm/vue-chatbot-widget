@@ -37,11 +37,11 @@
       <button class="safe-button" :class="{ 'disabled': isModelLoaded() }" @click="loadModel"> {{ data.btnTitle }}</button>
     </div>
     <div v-if="data.openCache && isModelDownloaded()" style="text-align: center;">
-      <button class="safe-button" @click="data.openCache = false"> Close </button>
+      <SafeButton @click="data.openCache = false"> Close </SafeButton>
       <CacheManager :cacheName="data.cacheKey" @on-delete-host="reloadCache(); forceReload();" @on-delete-files="reloadCache()" />
     </div>
     <div v-else style="text-align: center;">
-      <button class="safe-button" :class="{'disabled': !isModelDownloaded() }" :disabled="!isModelDownloaded()" @click="openCacheManager()"> Manage model cache </button>
+      <SafeButton :disabled="!isModelDownloaded()" @click="openCacheManager()"> Manage model cache </SafeButton>
     </div>
   </div>
 </template>
@@ -53,6 +53,7 @@
   import { CacheManager as CM } from '../stores/CacheManager';
   import CacheManager from './CacheManager.vue';
   import ToolTip from './ToolTip.vue';
+  import SafeButton from './ui/SafeButton.vue';
   import { CHAT_DTYPES, defaultModelId } from '../services/modelCatalog';
 
   const props = defineProps({

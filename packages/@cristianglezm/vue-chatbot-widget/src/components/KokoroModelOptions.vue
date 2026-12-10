@@ -42,18 +42,18 @@
       <button class="safe-button" :class="{ 'disabled': isModelLoaded() }" @click="loadModel"> {{ data.btnTitle }}</button>
     </div>
     <div v-if="data.openCache && isModelDownloaded()" style="text-align: center;">
-      <button class="safe-button" @click="toggleCacheManager()"> Close </button>
+      <SafeButton @click="toggleCacheManager()"> Close </SafeButton>
       <CacheManager :cacheName="data.cacheKey" @on-delete-host="reloadCache(); forceReload();" @on-delete-files="reloadCache()" />
     </div>
     <div v-else style="text-align: center;">
-      <button class="safe-button" :class="{'disabled': !isModelDownloaded() }" :disabled="!isModelDownloaded()" @click="toggleCacheManager()"> Manage model cache </button>
+      <SafeButton :disabled="!isModelDownloaded()" @click="toggleCacheManager()"> Manage model cache </SafeButton>
     </div>
     <div v-if="data.openVoicesCache" style="text-align: center;">
-      <button class="safe-button" @click="toggleVoicesCacheManager()"> Close </button>
+      <SafeButton @click="toggleVoicesCacheManager()"> Close </SafeButton>
       <CacheManager :cacheName="data.cacheKeyVoices" @on-delete-host="toggleVoicesCacheManager()" />
     </div>
     <div v-else style="text-align: center;">
-      <button class="safe-button" :class="{'disabled': !isModelDownloaded() }" :disabled="!isModelDownloaded()" @click="toggleVoicesCacheManager()"> Manage voices cache </button>
+      <SafeButton :disabled="!isModelDownloaded()" @click="toggleVoicesCacheManager()"> Manage voices cache </SafeButton>
     </div>
   </div>
 </template>
@@ -65,6 +65,7 @@
     import { CacheManager as CM } from '../stores/CacheManager';
     import CacheManager from './CacheManager.vue';
     import ToolTip from './ToolTip.vue';
+    import SafeButton from './ui/SafeButton.vue';
 
     const props = defineProps({
       emitter: {

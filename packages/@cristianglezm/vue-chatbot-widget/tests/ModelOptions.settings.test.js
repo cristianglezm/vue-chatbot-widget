@@ -218,6 +218,17 @@ describe.each(CASES)('%s: the options', (name, storeName, STORAGE, prefix, defau
             expect(wrapper.findComponent({ name: 'CacheManager' }).exists()).toBe(false);
         });
 
+        it.runIf(prefix === 'kokoro')('the voices cache cannot be opened with nothing downloaded either', () => {
+            const voices = () => wrapper.findAll('button.safe-button').find((b) => b.text() === 'Manage voices cache');
+            cache.size = 0;
+            mountIt();
+            expect(voices().element.disabled).toBe(true);
+            wrapper.unmount();
+            cache.size = 2;
+            mountIt();
+            expect(voices().element.disabled).toBe(false);
+        });
+
         it('opens and closes with something downloaded', async () => {
             cache.size = 2;
             mountIt();

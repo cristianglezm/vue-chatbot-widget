@@ -20,12 +20,12 @@
       </div>
     </div>
     <div class="buttons">
-      <button class="unsafe-button" :disabled="!data.selectedHost" @click="deleteCacheHost(data.selectedHost)">
+      <UnsafeButton :disabled="!data.selectedHost" @click="deleteCacheHost(data.selectedHost)">
         Delete Selected Host
-      </button>
-      <button class="unsafe-button" :disabled="!data.selectedFiles.length" @click="deleteCacheFiles(data.selectedHost, data.selectedFiles)">
+      </UnsafeButton>
+      <UnsafeButton :disabled="!data.selectedFiles.length" @click="deleteCacheFiles(data.selectedHost, data.selectedFiles)">
         Delete Selected Files
-      </button>
+      </UnsafeButton>
     </div>
     <ConfirmModal :id="'cache-manager-confirm-modal'" :channel="emitter" :on="'CacheManager#ConfirmModal'" />
   </div>
@@ -50,6 +50,7 @@
   import { onMounted, reactive } from 'vue';
   import { CacheManager as CM } from '../stores/CacheManager';
   import ConfirmModal from './ConfirmModal.vue';
+  import UnsafeButton from './ui/UnsafeButton.vue';
   import mitt from 'mitt';
   
   const emit = defineEmits(['on-delete-host', 'on-delete-files']);
@@ -152,34 +153,6 @@ const deleteCacheHost = async (host) => {
         gap: 1.25em;
         justify-content: center;
         margin-top: 0.9em;
-    }
-    .unsafe-button{
-        position: relative;
-        font-size: 1.25rem;
-        border-radius: 19.6rem 20.9rem 9.6rem 8.4rem;
-        margin: 0.6rem 0.6rem 0rem 1.25rem;
-        cursor: pointer;
-        border-color: var(--cw-whitesmoke);
-        background-color: var(--cw-danger);
-        color: var(--cw-whitesmoke);
-    }
-    .unsafe-button:hover{
-        border-color: var(--cw-danger);
-        background-color: var(--cw-whitesmoke);
-        color: var(--cw-danger);
-    }
-    button:disabled{
-        background-color: var(--cw-danger);
-        opacity: 0.5;
-        cursor: not-allowed !important;
-    }
-    @media only screen and (max-width: 1280px){
-        .safe-button{
-            font-size: 0.9rem;
-        }
-        .unsafe-button{
-            font-size: 0.9rem;
-        }
     }
     .styled-select{
         background-color: var(--cw-lightgreen);
