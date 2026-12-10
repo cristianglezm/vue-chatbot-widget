@@ -27,7 +27,7 @@ describe('the palette of the widget', () => {
 
     it('is the only place where these colours are written out', () => {
         const literal = /(?<![\w.#-])(lightgreen|green|black|white|whitesmoke|red)(?![\w-])|rgb\(37, 39, 41\)|rgb\(47, 38, 37\)|rgb\(47, ?50, ?52\)/;
-        const offenders = components.filter((f) => literal.test(stylesOf(f).replace(/var\(--cw-[\w-]+\)/g, '')));
+        const offenders = components.filter((f) => literal.test(stylesOf(f).replace(/var\(--cw-[\w-]+(?:,[^)]*)?\)/g, '')));
         expect(offenders.map((f) => f.replace(SRC, ''))).toEqual([]);
     });
 

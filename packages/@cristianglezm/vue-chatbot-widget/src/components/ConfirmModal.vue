@@ -1,17 +1,11 @@
 <template>
-  <dialog :id="props.id" @cancel.prevent="nextItem()">
-    <div class="ConfirmModal-container center">
-      <div class="inlined">
-        <h2>{{ data.title }}</h2>
-        <span class="close" @click="nextItem()">&times;</span>
-      </div>
-      <p style="text-align: center;">{{ data.message }}</p>
-      <div>
-        <button @click="nextItem()">{{ data.btnNo }}</button>
-        <button @click="answerYes()">{{ data.btnYes }}</button>
-      </div>
+  <ModalDialog :id="props.id" :title="data.title" closable @dismiss="nextItem()" @cancel="onCancel">
+    <p>{{ data.message }}</p>
+    <div class="actions">
+      <SafeButton @click="nextItem()">{{ data.btnNo }}</SafeButton>
+      <SafeButton @click="answerYes()">{{ data.btnYes }}</SafeButton>
     </div>
-  </dialog>
+  </ModalDialog>
 </template>
 
 <script setup>
@@ -40,6 +34,8 @@
  *   });
  */
 import { reactive, onMounted, onBeforeUnmount } from 'vue';
+import ModalDialog from './ui/ModalDialog.vue';
+import SafeButton from './ui/SafeButton.vue';
 
 const props = defineProps({
     id:{
@@ -83,6 +79,11 @@ const nextItem = () => {
         closeModal();
     }
 };
+// Esc is a no, as the x is: the next question, or the end
+const onCancel = (event) => {
+    event.preventDefault();
+    nextItem();
+};
 const answerYes = () => {
     data.accept?.();
     nextItem();
@@ -114,90 +115,17 @@ onBeforeUnmount(() => {
 </script>
 
 <style scoped>
-    .inlined{
-        display: flex;
-        flex-flow: row nowrap;
-    }
-    .inlined h2{
-        width: 100%;
-        text-align: center;
-    }
-    .center{
-        position: absolute;
-        left: 50%;
-        top: 50%;
-        transform: translate(-50%, -50%);
-    }
-    .ConfirmModal-container{
-        background-color: var(--cw-green);
-        color: var(--cw-lightgreen);
-        position: fixed;
-        border: solid;
-        border-color: var(--cw-lightgreen);
-        border-radius: 0.31rem;
-        box-shadow: 0rem 2rem 4rem 0rem rgba(0,0,0,1);
-        overflow: auto;
-        overflow-wrap: break-word;
-        z-index: 1;
-        padding: 0.125rem;
-        width: 50%;
-        display: flex;
-        flex-flow: column nowrap;
-        text-align: center;
-        margin: auto;
-        box-sizing: content-box;
-    }
-    .ConfirmModal-container p{
+    p{
         overflow: auto;
         overflow-wrap: break-word;
         font-size: 1.6rem;
     }
-    .ConfirmModal-container button{
-        background-color: var(--cw-green);
-        color: var(--cw-lightgreen);
-        border-color: var(--cw-lightgreen);
-        position: relative;
-        margin-bottom: 0.6rem;
-        cursor: pointer;
-        margin-left: 0.31rem;
-        font-size: 1.25rem;
-        border-radius: 2.1rem;
+    .actions{
+        --cw-button-margin: 0 0.31rem 0.6rem 0.31rem;
     }
     @media only screen and (max-width: 1280px){
-        .ConfirmModal-container{
-            width: 90%;
-        }
-        .ConfirmModal-container button{
-            transform: translate(20%);
+        p{
             font-size: 0.9rem;
         }
-        .ConfirmModal-container p{
-            font-size: 0.9rem;
-        }
-        .inlined h2{
-            font-size: 1.2rem;
-        }
-    }
-    .ConfirmModal-container button:hover{
-        border-color: var(--cw-green);
-        background-color: var(--cw-lightgreen);
-        color: var(--cw-green);
-    }
-    .close{
-        color: var(--cw-lightgreen);
-        margin-right: 1%;
-        float: right;
-        font-size: 2.3rem;
-        font-weight: bold;
-    }
-    .close:hover,
-    .close:focus{
-        color: var(--cw-black);
-        text-decoration: none;
-        cursor: pointer;
-    }
-    ::backdrop{
-        background-color: var(--cw-white);
-        opacity: 0.55;
     }
 </style>

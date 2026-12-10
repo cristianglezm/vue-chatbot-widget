@@ -24,9 +24,10 @@ describe('ConfirmModal', () => {
         await nextTick();
     };
     const title = () => wrapper.find('h2').text();
-    const no = () => wrapper.findAll('button')[0].trigger('click');
-    const yes = () => wrapper.findAll('button')[1].trigger('click');
-    const cross = () => wrapper.find('.close').trigger('click');
+    const answers = () => wrapper.findAll('.actions button');
+    const no = () => answers()[0].trigger('click');
+    const yes = () => answers()[1].trigger('click');
+    const cross = () => wrapper.find('button[aria-label="Close"]').trigger('click');
     const escape = async () => {
         dialog.dispatchEvent(new Event('cancel', { cancelable: true }));
         await nextTick();
@@ -55,7 +56,7 @@ describe('ConfirmModal', () => {
         expect(dialog.open).toBe(true);
         expect(title()).toBe('title A');
         expect(wrapper.text()).toContain('message A');
-        expect(wrapper.findAll('button').map((b) => b.text())).toEqual(['no A', 'yes A']);
+        expect(answers().map((b) => b.text())).toEqual(['no A', 'yes A']);
     });
 
     it('yes runs onConfirm and closes', async () => {
