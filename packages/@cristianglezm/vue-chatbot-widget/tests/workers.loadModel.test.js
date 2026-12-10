@@ -61,3 +61,33 @@ describe.each(Object.keys(workers))('%s worker: loadModel', (name) => {
         expect(progressEvents().at(-1)).toEqual({ status: 'finish' });
     });
 });
+
+describe('chatbot worker: a load that the wasm runtime aborts', () => {
+    let posted;
+    const load = async (error) => {
+        vi.resetModules();
+        const loader = { modelOptions: { ...OPTIONS }, reset: vi.fn(), setModelOptions: vi.fn(), getInstance: vi.fn(async () => { throw error; }) };
+        vi.doMock('../src/stores/ChatBotStore/ChatBot', () => ({ ChatBot: loader, getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() }));
+        await import('../src/workers/chatbot.worker.js');
+        await self.onmessage({ data: { jobType: 'loadModel', modelOptions: OPTIONS } });
+    };
+    beforeEach(() => {
+        posted = [];
+        vi.spyOn(self, 'postMessage').mockImplementation((m) => { posted.push(m); });
+    });
+    afterEach(() => vi.doUnmock('../src/stores/ChatBotStore/ChatBot'));
+
+    it('says that it aborted, and what it was loading', async () => {
+        await load(new Error('Aborted()'));
+        const error = posted.find(m => m.jobType === 'error');
+        expect(error.aborted).toBe(true);
+        expect(error.error.message).toContain('Model: m');
+        expect(error.error.message).toContain('dtype: q4');
+    });
+    it('leaves any other failure as it was, with no flag', async () => {
+        await load(new Error('network down'));
+        const error = posted.find(m => m.jobType === 'error');
+        expect(error.error.message).toBe('network down');
+        expect('aborted' in error).toBe(false);
+    });
+});

@@ -5,6 +5,7 @@ import { rChat } from '../stores/ChatBotStore/ChatBot';
 import { ChatBot } from '../stores/ChatBotStore/ChatBot';
 import { rStreamingChat } from '../stores/ChatBotStore/ChatBot';
 import { streamingChat } from '../stores/ChatBotStore/ChatBot';
+import { describeAbort, isRuntimeAbort } from '../services/runtimeAbort';
 /**
  * @brief Web Worker that manages tasks related to loading a chatbot model, resetting it, and processing chat interactions.
  * 
@@ -281,10 +282,13 @@ self.onmessage = async (e) => {
         case "loadModel":{
           try{
             await loadModel(e.data.modelOptions, e.data.force);
-          }catch(e){
+          }catch(err){
+            // a wasm runtime that aborted is dead until the worker is made again: say so, and what was loading
+            const aborted = isRuntimeAbort(err);
             self.postMessage({
               jobType: "error",
-              error: e
+              error: aborted ? describeAbort(err, e.data.modelOptions) : err,
+              ...(aborted ? { aborted } : {})
             });
           }
         }

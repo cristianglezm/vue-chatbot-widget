@@ -80,6 +80,19 @@ export default class WorkerManager{
         this.workers.delete(name);
     }
     /**
+     * @brief Ends a worker and forgets it, keeping the listeners of its channel: the next request builds it again with its factory.
+     *        For a worker that cannot go on (a wasm runtime that aborted), `deleteWorker` would take the listeners of the store away.
+     * @param name {String} The name of the worker to restart.
+     */
+    restartWorker(name: string): void{
+        const worker = this.workers.get(name);
+        if(!worker){
+            return;
+        }
+        worker.terminate();
+        this.workers.delete(name);
+    }
+    /**
      * @brief Sends a request with data to a specific worker.
      * @param name {String} The name of the worker to send the request to.
      * @param data {Object} The data object to send to the worker.

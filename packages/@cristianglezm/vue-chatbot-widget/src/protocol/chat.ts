@@ -30,12 +30,13 @@ export type LocalChatResult = Array<{ generated_text: WireMessage[] }>;
 /**
  * What the chat worker says. A request to answer ends with `response` (a server answers with the text, a local model with
  * {@link LocalChatResult}) and then `done`; a streaming one sends `streaming` with the text so far before. The embeddings come one
- * text at a time. `error` carries whatever was thrown.
+ * text at a time. `error` carries whatever was thrown; `aborted` says that it was the wasm runtime giving up while a model loaded, after
+ * which the worker is dead and is made again.
  */
 export type ChatEvent =
     | { jobType: 'updateBtnTitle'; eventName: string; event: string }
     | { jobType: 'updateProgressBar'; eventName: string; event: ProgressEvent }
-    | { jobType: 'error'; error: unknown }
+    | { jobType: 'error'; error: unknown; aborted?: boolean }
     | { jobType: 'response'; response: LocalChatResult | string }
     | { jobType: 'streaming'; response: string }
     | { jobType: 'embeddings'; type: EmbeddingKind; text: string; embeddings: number[] }
@@ -50,7 +51,7 @@ export const CHAT_JOBS = [
 export const CHAT_EVENT_FIELDS = {
     updateBtnTitle: ['eventName', 'event'],
     updateProgressBar: ['eventName', 'event'],
-    error: ['error'],
+    error: ['error', 'aborted'],
     response: ['response'],
     streaming: ['response'],
     embeddings: ['type', 'text', 'embeddings'],

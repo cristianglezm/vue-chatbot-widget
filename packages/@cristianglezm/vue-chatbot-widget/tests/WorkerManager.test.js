@@ -64,3 +64,36 @@ describe('WorkerManager', () => {
         expect(() => wm.deleteWorker('nope')).not.toThrow();
     });
 });
+
+describe('WorkerManager.restartWorker', () => {
+    const setup = () => {
+        const workers = [];
+        const wm = new WorkerManager(mitt());
+        wm.registerFactory('a', () => { const w = new FakeWorker(); workers.push(w); return w; });
+        return { wm, workers };
+    };
+    it('ends the worker, and the next request builds another with the factory', () => {
+        const { wm, workers } = setup();
+        wm.sendRequest('a', { n: 1 });
+        wm.restartWorker('a');
+        expect(workers[0].terminated).toBe(true);
+        expect(wm.has('a')).toBe(false);
+        wm.sendRequest('a', { n: 2 });
+        expect(workers).toHaveLength(2);
+        expect(workers[1].posted).toEqual([{ n: 2 }]);
+    });
+    it('keeps the listeners of its channel, which deleteWorker takes away', () => {
+        const { wm, workers } = setup();
+        const spy = vi.fn();
+        wm.onResponse('a', spy);
+        wm.sendRequest('a', {});
+        wm.restartWorker('a');
+        wm.sendRequest('a', {});
+        workers[1].reply({ jobType: 'done' });
+        expect(spy).toHaveBeenCalledWith({ jobType: 'done' });
+    });
+    it('does nothing for a worker that is not there', () => {
+        const { wm } = setup();
+        expect(() => wm.restartWorker('nope')).not.toThrow();
+    });
+});

@@ -26,6 +26,11 @@ wm.onResponse('chatbot', (data) => {
         case "error":{
             const ErrorStore = useErrorStore();
             ErrorStore.push(data.error);
+            if(data.aborted){
+                // a wasm runtime that aborted refuses every call until it is made again: a new worker, and the model has to be loaded again
+                wm.restartWorker('chatbot');
+                chatbotStore.isModelLoaded = false;
+            }
             /// pending message done
             channel.emit('ChatBotWidget#done');
         }
