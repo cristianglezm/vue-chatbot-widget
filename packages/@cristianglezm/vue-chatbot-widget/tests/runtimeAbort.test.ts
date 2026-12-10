@@ -33,7 +33,8 @@ describe('describeAbort', () => {
     });
 
     it('suggests what to try for the device that it was on', () => {
-        expect(describeAbort(new Error('Aborted()'), options).message).toContain('q4 and q8 run on the CPU');
+        expect(describeAbort(new Error('Aborted()'), options).message).toContain('q8 loaded where q4 aborted');
+        expect(describeAbort(new Error('Aborted()'), options).message).not.toContain('q4 and q8 run');
         expect(describeAbort(new Error('Aborted()'), { ...options, device: 'GPU' }).message).toContain('the CPU');
     });
 

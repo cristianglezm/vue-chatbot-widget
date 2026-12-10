@@ -14,7 +14,8 @@ describe('the base selection of small models for the web', () => {
         expect(qwen).toBeDefined();
         expect(qwen?.generation).toMatchObject({ temperature: 0.6, top_p: 0.95, top_k: 20 });
         expect(qwen?.generation?.max_tokens).toBeGreaterThanOrEqual(1024);
-        expect(qwen?.dtype).toBe('q4');
+        // q4 aborts on the CPU (the wasm runtime stops with Aborted(), reported by the user on 10 Dec); q8 loads
+        expect(qwen?.dtype).toBe('q8');
     });
 
     it('every entry has a text id, no id twice, a label, a dtype that exists and generation options that the browser takes', () => {

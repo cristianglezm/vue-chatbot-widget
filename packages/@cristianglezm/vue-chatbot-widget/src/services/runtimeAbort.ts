@@ -30,7 +30,7 @@ export interface LoadedWith {
  */
 export const describeAbort = (error: unknown, options: LoadedWith): Error => {
     const hint = options.device === 'CPU'
-        ? 'Try another dtype (q4 and q8 run on the CPU, fp16 and q4f16 may not), the GPU, or a smaller model.'
+        ? 'Try another dtype (q8 loaded where q4 aborted; fp16 and q4f16 may not run on the CPU), the GPU, or a smaller model.'
         : 'Try another dtype, the CPU, or a smaller model.';
     return new Error(
         `The model stopped while loading (${textOf(error) || 'no message'}). ` +

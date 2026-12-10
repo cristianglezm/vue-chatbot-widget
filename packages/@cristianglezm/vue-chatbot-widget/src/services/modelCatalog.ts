@@ -14,7 +14,8 @@ export const CHAT_DTYPES = ['fp32', 'fp16', 'q8', 'int8', 'uint8', 'q4', 'q4f16'
 export const BASE_CHAT_MODELS: readonly ChatModelEntry[] = [
     { id: 'HuggingFaceTB/SmolLM2-135M-Instruct', label: 'SmolLM2 135M (default)', dtype: 'q4' },
     {
-        id: 'onnx-community/Qwen3-0.6B-ONNX', label: 'Qwen3 0.6B (thinks)', dtype: 'q4',
+        // q4 aborts in the wasm runtime on the CPU (reported on 10 Dec, "Aborted()" while loading); q8 loads
+        id: 'onnx-community/Qwen3-0.6B-ONNX', label: 'Qwen3 0.6B (thinks)', dtype: 'q8',
         generation: { max_tokens: 2048, temperature: 0.6, top_p: 0.95, top_k: 20 },
     },
 ];

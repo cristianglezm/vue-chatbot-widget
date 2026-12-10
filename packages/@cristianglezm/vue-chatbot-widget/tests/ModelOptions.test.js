@@ -104,12 +104,12 @@ describe('ChatBotModelOptions: which model', () => {
     it('choosing a model sets it with its dtype and how it generates, saves them, and shows the dtype', async () => {
         panel();
         await field().setValue(QWEN);
-        expect(store.modelOptions).toMatchObject({ host: 'huggingface', model: QWEN, dtype: 'q4' });
+        expect(store.modelOptions).toMatchObject({ host: 'huggingface', model: QWEN, dtype: 'q8' });
         expect(store.generationOptions).toMatchObject({ temperature: 0.6, top_p: 0.95, top_k: 20 });
         expect(store.generationOptions.max_tokens).toBeGreaterThanOrEqual(1024);
         expect(JSON.parse(localStorage.getItem('FlowerEvolverChatBotModelOptions')).model).toBe(QWEN);
         expect(JSON.parse(localStorage.getItem('FlowerEvolverChatBotGenerationOptions')).temperature).toBe(0.6);
-        expect(wrapper.find('#chatbot-quant-select-dtype').element.value).toBe('q4');
+        expect(wrapper.find('#chatbot-quant-select-dtype').element.value).toBe('q8');
     });
 
     it('choosing the model that generates greedily again gives that back', async () => {
