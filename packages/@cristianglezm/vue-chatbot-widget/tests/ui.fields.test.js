@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import FieldRow from '../src/components/ui/FieldRow.vue';
 import NumberField from '../src/components/ui/NumberField.vue';
 import TextField from '../src/components/ui/TextField.vue';
+import SelectField from '../src/components/ui/SelectField.vue';
 
 const stubs = { ToolTip: { props: ['info'], template: '<span class="tip">{{ info }}</span>' } };
 
@@ -85,8 +86,51 @@ describe('TextField', () => {
         await input.trigger('change');
         expect(wrapper.emitted('change')).toEqual([['abc']]);
     });
+    it('says the text that is in the field even when the parent has not rendered it yet', async () => {
+        wrapper = make();
+        const input = wrapper.find('input');
+        input.element.value = 'fast';
+        input.trigger('input');
+        await input.trigger('change');
+        expect(wrapper.emitted('change')).toEqual([['fast']]);
+    });
     it('can be disabled', () => {
         expect(make({ disabled: true }).find('input').element.disabled).toBe(true);
+    });
+});
+
+describe('SelectField', () => {
+    let wrapper;
+    const options = [{ value: 'a', label: 'The A' }, { value: 'b' }];
+    const make = (props = {}) => mount(SelectField, {
+        props: { label: 's: ', inputId: 's', options, modelValue: 'a', 'onUpdate:modelValue': (v) => wrapper.setProps({ modelValue: v }), ...props },
+        global: { stubs },
+    });
+    it('has an option for each one, with its label, or its value when it has none, and the chosen one selected', () => {
+        wrapper = make({ name: 'n', testid: 't', title: 'why' });
+        const select = wrapper.find('select');
+        expect(select.attributes()).toMatchObject({ id: 's', name: 'n', 'data-testid': 't', title: 'why' });
+        expect(wrapper.findAll('option').map((o) => [o.element.value, o.text()])).toEqual([['a', 'The A'], ['b', 'b']]);
+        expect(select.element.value).toBe('a');
+    });
+    it('updates the model and says `change` with the value that was chosen', async () => {
+        wrapper = make();
+        await wrapper.find('select').setValue('b');
+        expect(wrapper.emitted('update:modelValue').at(-1)).toEqual(['b']);
+        expect(wrapper.emitted('change')).toEqual([['b']]);
+    });
+    it('can be disabled, and the attributes of the host reach its row', () => {
+        wrapper = make({ disabled: true, class: 'option-box', id: 'row' });
+        expect(wrapper.find('select').element.disabled).toBe(true);
+        expect(wrapper.find('#row.option-box.field-row').exists()).toBe(true);
+    });
+});
+
+describe('the panels with selects', () => {
+    const read = (name) => readFileSync(join(import.meta.dirname, '../src/components', name), 'utf8');
+    it.each(['ChatBotModelOptions.vue', 'KokoroModelOptions.vue', 'TTSRemoteOptions.vue', 'LLMRemoteOptions.vue'])('%s has no select of its own', (name) => {
+        expect(read(name)).not.toContain('<select');
+        expect(read(name)).not.toContain('.styled-select');
     });
 });
 

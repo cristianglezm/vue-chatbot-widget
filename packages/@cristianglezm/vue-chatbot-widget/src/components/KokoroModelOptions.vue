@@ -1,14 +1,10 @@
 <template>
   <div class="ModelOptions-container">
     <h2> Kokoro Model Options</h2>
-    <div id="kokoro-host-option" class="option-box labelInputArea">
-      <ToolTip :info="'Host from which to download the model'" />
-      <label for="kokoro-host-select"> Host: </label>
-      <select id="kokoro-host-select" v-model="data.modelOptions.host" class="styled-select" name="hosts" @change="onChange()">
-        <option value="huggingface"> https://huggingface.co </option>
-        <option value="localhost"> http://localhost </option>
-      </select>
-    </div>
+    <SelectField
+      id="kokoro-host-option" v-model="data.modelOptions.host" class="option-box" input-id="kokoro-host-select" label=" Host: "
+      tooltip="Host from which to download the model" name="hosts" :options="hosts" @change="onChange()"
+    />
     <div id="kokoro-model-option" class="option-box labelInputArea">
       <ToolTip :info="'model to download'" />
       <label for="kokoro-model-id"> Model: </label>
@@ -20,24 +16,14 @@
       <input id="kokoro-device-cpu" v-model="data.modelOptions.device" type="radio" name="kokoro-device" value="CPU" @change="onChange()"> CPU
       <input id="kokoro-device-gpu" v-model="data.modelOptions.device" type="radio" name="kokoro-device" :disabled="isGPUAvailable() === false" value="GPU" @change="onChange()"> GPU
     </div>
-    <div id="kokoro-model-dtype" class="option-box labelInputArea">
-      <ToolTip :info="'select which quantification the model will have.'" />
-      <label for="kokoro-quant-select-dtype"> DType: </label>
-      <select id="kokoro-quant-select-dtype" v-model="data.modelOptions.dtype" class="styled-select" name="quants-dtype" @change="onChange()">
-        <option v-for="val in quants" :key="val" :value="val">
-          {{ val }}
-        </option>
-      </select>
-    </div>
-    <div id="kokoro-model-voice" class="option-box labelInputArea">
-      <ToolTip :info="'select which voice the model will use to generate the audio.'" />
-      <label for="kokoro-voice-select"> Voice: </label>
-      <select id="kokoro-voice-select" v-model="data.modelOptions.voice" class="styled-select" name="voice-type" @change="onChange()">
-        <option v-for="v in voices" :key="v" :value="v">
-          {{ v }}
-        </option>
-      </select>
-    </div>
+    <SelectField
+      id="kokoro-model-dtype" v-model="data.modelOptions.dtype" class="option-box" input-id="kokoro-quant-select-dtype" label=" DType: "
+      tooltip="select which quantification the model will have." name="quants-dtype" :options="quants.map((value) => ({ value }))" @change="onChange()"
+    />
+    <SelectField
+      id="kokoro-model-voice" v-model="data.modelOptions.voice" class="option-box" input-id="kokoro-voice-select" label=" Voice: "
+      tooltip="select which voice the model will use to generate the audio." name="voice-type" :options="voices.map((value) => ({ value }))" @change="onChange()"
+    />
     <div style="text-align: center;">
       <button class="safe-button" :class="{ 'disabled': isModelLoaded() }" @click="loadModel"> {{ data.btnTitle }}</button>
     </div>
@@ -65,6 +51,7 @@
     import { CacheManager as CM } from '../stores/CacheManager';
     import CacheManager from './CacheManager.vue';
     import ToolTip from './ToolTip.vue';
+    import SelectField from './ui/SelectField.vue';
     import SafeButton from './ui/SafeButton.vue';
 
     const props = defineProps({
@@ -87,6 +74,7 @@
       btnTitle: "download / load model"
     });
     let cm = new CM(data.cacheKey);
+    const hosts = [{ value: 'huggingface', label: 'https://huggingface.co' }, { value: 'localhost', label: 'http://localhost' }];
     const quants = ["fp32", "fp16", "q8", "int8", "uint8", "q4", "q4f16", "bnb4"];
     const voices = [
         'af_heart',
@@ -217,6 +205,11 @@
   
   <style scoped>
     .ModelOptions-container{
+        /* the widths of the rows of the fields in this panel */
+        --cw-field-label-width: 10rem;
+        --cw-field-label-width-narrow: 5rem;
+        --cw-field-label-width-tiny: 5rem;
+        --cw-select-width-narrow: 50%;
       background-color: var(--cw-green);
       border: solid var(--cw-lightgreen);
       border-radius: 2rem;
@@ -298,51 +291,6 @@
         opacity: 0.5;
         cursor: not-allowed;
       }
-      .styled-select{
-          background-color: var(--cw-green);
-          color: var(--cw-lightgreen);
-          border: solid var(--cw-lightgreen);
-          padding: 0.5rem;
-          font-size: 1.25rem;
-          cursor: pointer;
-          box-shadow: inset 0rem 0rem 0.3rem 0.125rem var(--cw-black);
-          border-radius: 1.25rem;
-          text-align: center;
-      }
-      .styled-select::selection{
-        background-color: var(--cw-green);
-        color:var(--cw-lightgreen);
-        cursor: pointer;
-      }
-      .styled-select:hover{
-          background-color: var(--cw-lightgreen);
-          color: var(--cw-green);
-      }
-      .styled-select:focus{
-          background-color: var(--cw-lightgreen);
-          color: var(--cw-green);
-          border-radius: 2.5em;
-          cursor: pointer;
-      }
-      .styled-select::after{
-          content: '▼';
-          position: absolute;
-          right: 0.625rem;
-          pointer-events: none;
-          transition: 0.2s ease;
-      }
-      .styled-select:focus-within::after {
-        transform: rotateX(0.5turn) translateY(-2px);
-      }
-      .styled-select select::selection, .styled-select option:checked{
-        background-color: var(--cw-green);
-        color: var(--cw-lightgreen);
-      }
-      .styled-select option:hover{
-        background-color: var(--cw-green);
-        color:var(--cw-lightgreen);
-        cursor: pointer;
-      }
       .disabled{
         cursor: not-allowed;
         opacity: 0.5;
@@ -367,13 +315,6 @@
         .labelInputArea input[type="radio"]::before{
             clip-path: circle(3px);
         }
-        .styled-select{
-            padding: 0.2rem;
-            font-size: 0.9rem;
-        }
-        .labelInputArea select{
-            width: 50%;
-        }
       }
       @media only screen and (max-width: 448px){
         .ModelOptions-container{
@@ -387,9 +328,6 @@
         .labelInputArea input[type=text]{
             width: 48%;
             font-size: 0.9rem;
-        }
-        .labelInputArea select{
-            width: 50%;
         }
       }
   </style>

@@ -1,22 +1,19 @@
 <template>
   <div class="ModelOptions-container">
     <h2> ChatBot Model Options</h2>
-    <div id="chatbot-host-option" class="option-box labelInputArea">
-      <ToolTip :info="'Host from which to download the model'" />
-      <label for="chatbot-host-select"> Host: </label>
-      <select id="chatbot-host-select" v-model="data.modelOptions.host" class="styled-select" name="hosts" @change="onChange()">
-        <option value="huggingface"> https://huggingface.co </option>
-        <option value="localhost"> http://localhost </option>
-      </select>
-    </div>
-    <div id="chatbot-model-option" class="option-box labelInputArea">
+    <SelectField
+      id="chatbot-host-option" v-model="data.modelOptions.host" class="option-box" input-id="chatbot-host-select" label=" Host: "
+      tooltip="Host from which to download the model" name="hosts" :options="hosts" @change="onChange()"
+    />
+    <!-- on the hub the model is one of the list of the app (a select); on the local host it is typed; with no list, or one model, it is fixed -->
+    <SelectField
+      v-if="hasChoice" id="chatbot-model-option" v-model="data.modelOptions.model" class="option-box" input-id="chatbot-model-id"
+      label=" Model: " tooltip="model to download" name="models" :options="modelChoices" @change="onModelChange()"
+    />
+    <div v-else id="chatbot-model-option" class="option-box labelInputArea">
       <ToolTip :info="'model to download'" />
       <label for="chatbot-model-id"> Model: </label>
-      <!-- on the hub the model is one of the list of the app (a select); on the local host it is typed; with no list, or one model, it is fixed -->
-      <select v-if="hasChoice" id="chatbot-model-id" v-model="data.modelOptions.model" class="styled-select" name="models" @change="onModelChange()">
-        <option v-for="entry in models" :key="entry.id" :value="entry.id">{{ entry.label || entry.id }}</option>
-      </select>
-      <input v-else id="chatbot-model-id" v-model="data.modelOptions.model" type="text" :class="{'disabled': !isLocalHost}" :disabled="isLocalHost === false" :placeholder="data.defaultModel" @change="onChange()">
+      <input id="chatbot-model-id" v-model="data.modelOptions.model" type="text" :class="{'disabled': !isLocalHost}" :disabled="isLocalHost === false" :placeholder="data.defaultModel" @change="onChange()">
     </div>
     <div id="chatbot-device-option" class="option-box labelInputArea">
       <ToolTip :info="'where to run the model'" />
@@ -24,15 +21,10 @@
       <input id="chatbot-device-cpu" v-model="data.modelOptions.device" type="radio" name="chatbot-device" value="CPU" @change="onChange()"> CPU
       <input id="chatbot-device-gpu" v-model="data.modelOptions.device" type="radio" name="chatbot-device" :disabled="isGPUAvailable() === false" value="GPU" @change="onChange()"> GPU
     </div>
-    <div id="chatbot-model-dtype" class="option-box labelInputArea">
-      <ToolTip :info="'select which quantification the model will have.'" />
-      <label for="chatbot-quant-select-dtype"> DType: </label>
-      <select id="chatbot-quant-select-dtype" v-model="data.modelOptions.dtype" class="styled-select" name="quants-dtype" @change="onChange()">
-        <option v-for="val in quants" :key="val" :value="val">
-          {{ val }}
-        </option>
-      </select>
-    </div>
+    <SelectField
+      id="chatbot-model-dtype" v-model="data.modelOptions.dtype" class="option-box" input-id="chatbot-quant-select-dtype" label=" DType: "
+      tooltip="select which quantification the model will have." name="quants-dtype" :options="quants.map((value) => ({ value }))" @change="onChange()"
+    />
     <div style="text-align: center;">
       <button class="safe-button" :class="{ 'disabled': isModelLoaded() }" @click="loadModel"> {{ data.btnTitle }}</button>
     </div>
@@ -53,6 +45,7 @@
   import { CacheManager as CM } from '../stores/CacheManager';
   import CacheManager from './CacheManager.vue';
   import ToolTip from './ToolTip.vue';
+  import SelectField from './ui/SelectField.vue';
   import SafeButton from './ui/SafeButton.vue';
   import { CHAT_DTYPES, defaultModelId } from '../services/modelCatalog';
 
@@ -75,12 +68,14 @@
   });
   let cm = new CM(data.cacheKey);
   const quants = CHAT_DTYPES;
+  const hosts = [{ value: 'huggingface', label: 'https://huggingface.co' }, { value: 'localhost', label: 'http://localhost' }];
   // the models that the app lets the person choose on the hub, and the one that gives way when a model is not in the list
   const models = ChatBotStore.models;
   const hubDefault = defaultModelId(models, data.defaultModel);
   const isLocalHost = computed(() => {
     return data.modelOptions.host === 'localhost';
   });
+  const modelChoices = models.map((entry) => ({ value: entry.id, label: entry.label || entry.id }));
   const hasChoice = computed(() => !isLocalHost.value && models.length > 1);
   const reloadCache = () => {
     emitter.emit('AppOptions#recalcSpace');
@@ -186,6 +181,11 @@
 
 <style scoped>
   .ModelOptions-container{
+      /* the widths of the rows of the fields in this panel */
+      --cw-field-label-width: 10rem;
+      --cw-field-label-width-narrow: 5rem;
+      --cw-field-label-width-tiny: 5rem;
+      --cw-select-width-narrow: 50%;
     background-color: var(--cw-green);
     border: solid var(--cw-lightgreen);
     border-radius: 2rem;
@@ -267,51 +267,6 @@
       opacity: 0.5;
       cursor: not-allowed;
     }
-    .styled-select{
-        background-color: var(--cw-green);
-        color: var(--cw-lightgreen);
-        border: solid var(--cw-lightgreen);
-        padding: 0.5rem;
-        font-size: 1.25rem;
-        cursor: pointer;
-        box-shadow: inset 0rem 0rem 0.3rem 0.125rem var(--cw-black);
-        border-radius: 1.25rem;
-        text-align: center;
-    }
-    .styled-select::selection{
-      background-color: var(--cw-green);
-      color:var(--cw-lightgreen);
-      cursor: pointer;
-    }
-    .styled-select:hover{
-        background-color: var(--cw-lightgreen);
-        color: var(--cw-green);
-    }
-    .styled-select:focus{
-        background-color: var(--cw-lightgreen);
-        color: var(--cw-green);
-        border-radius: 2.5em;
-        cursor: pointer;
-    }
-    .styled-select::after{
-        content: '▼';
-        position: absolute;
-        right: 0.625rem;
-        pointer-events: none;
-        transition: 0.2s ease;
-    }
-    .styled-select:focus-within::after {
-      transform: rotateX(0.5turn) translateY(-2px);
-    }
-    .styled-select select::selection, .styled-select option:checked{
-      background-color: var(--cw-green);
-      color: var(--cw-lightgreen);
-    }
-    .styled-select option:hover{
-      background-color: var(--cw-green);
-      color:var(--cw-lightgreen);
-      cursor: pointer;
-    }
     .disabled{
       cursor: not-allowed;
       opacity: 0.5;
@@ -336,13 +291,6 @@
       .labelInputArea input[type="radio"]::before{
           clip-path: circle(3px);
       }
-      .styled-select{
-          padding: 0.2rem;
-          font-size: 0.9rem;
-      }
-      .labelInputArea select{
-          width: 50%;
-      }
     }
     @media only screen and (max-width: 448px){
       .ModelOptions-container{
@@ -356,9 +304,6 @@
       .labelInputArea input[type=text]{
           width: 48%;
           font-size: 0.9rem;
-      }
-      .labelInputArea select{
-          width: 50%;
       }
     }
 </style>

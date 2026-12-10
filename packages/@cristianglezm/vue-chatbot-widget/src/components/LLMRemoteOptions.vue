@@ -13,14 +13,11 @@
       @change="saveRemoteOptions"
     />
     <TextField v-model="data.remoteOptions.model" input-id="model" label="Model: " tooltip="model to use" @change="saveRemoteOptions" />
-    <div class="labelInputArea">
-      <ToolTip :info="'every server here speaks the OpenAI API. llama.cpp (and others) also take extra sampling options (top k, min p, repeat penalty); a strict server, OpenAI itself, rejects the options it does not know: pick standard only for it'" />
-      <label for="server-kind">Sampling options: </label>
-      <select id="server-kind" v-model="data.remoteOptions.kind" @change="saveRemoteOptions">
-        <option value="llamacpp">All: llama.cpp and servers that take extra options</option>
-        <option value="openai">Standard only: OpenAI</option>
-      </select>
-    </div>
+    <SelectField
+      v-model="data.remoteOptions.kind" input-id="server-kind" label="Sampling options: "
+      tooltip="every server here speaks the OpenAI API. llama.cpp (and others) also take extra sampling options (top k, min p, repeat penalty); a strict server, OpenAI itself, rejects the options it does not know: pick standard only for it"
+      :options="kinds" @change="saveRemoteOptions"
+    />
     <details style="margin: 10px;">
       <summary class="bubble-btn">Advanced Options</summary>
       <NumberField
@@ -50,11 +47,15 @@
 <script setup>
   import { reactive } from 'vue';
   import { useChatBotStore } from '../stores/ChatBotStore';
-  import ToolTip from './ToolTip.vue';
   import NumberField from './ui/NumberField.vue';
+  import SelectField from './ui/SelectField.vue';
   import TextField from './ui/TextField.vue';
   import { supportedOptions, toServerKind } from '../protocol/generation';
 
+  const kinds = [
+      { value: 'llamacpp', label: 'All: llama.cpp and servers that take extra options' },
+      { value: 'openai', label: 'Standard only: OpenAI' },
+  ];
   const ChatBotStore = useChatBotStore();
   const data = reactive({
       remoteOptions: ChatBotStore.remoteOptions

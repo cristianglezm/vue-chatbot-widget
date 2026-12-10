@@ -2,7 +2,7 @@
   <FieldRow :label="label" :tooltip="tooltip" :input-id="inputId">
     <input
       :id="inputId" v-model="model" class="text-input" type="text" :placeholder="placeholder"
-      :disabled="disabled" :title="title" :data-testid="testid" @change="emit('change', model)"
+      :disabled="disabled" :title="title" :data-testid="testid" @change="emit('change', $event.target.value)"
     >
   </FieldRow>
 </template>

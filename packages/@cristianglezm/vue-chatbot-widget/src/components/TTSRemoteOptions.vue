@@ -20,15 +20,11 @@
     </div>
     <details style="margin: 10px;">
       <summary class="bubble-btn">Advanced Options</summary>
-      <div class="option-box labelInputArea">
-        <ToolTip :info="'select which voice the model will use to generate the audio.'" />
-        <label for="kokoro-voice-select"> Voice: </label>
-        <select id="kokoro-voice-select" v-model="data.remoteOptions.voice" class="styled-select" name="voice-type" @change="saveRemoteOptions">
-          <option v-for="v in voices" :key="v" :value="v">
-            {{ v }}
-          </option>
-        </select>
-      </div>
+      <SelectField
+        v-model="data.remoteOptions.voice" class="option-box" input-id="kokoro-voice-select" label=" Voice: "
+        tooltip="select which voice the model will use to generate the audio." name="voice-type" :options="voices.map((value) => ({ value }))"
+        @change="saveRemoteOptions"
+      />
     </details>
   </div>
 </template>
@@ -37,6 +33,7 @@
   import { reactive } from 'vue';
   import { useKokoroStore } from '../stores/KokoroStore';
   import ToolTip from './ToolTip.vue';
+  import SelectField from './ui/SelectField.vue';
 
   const voices = [
         'af_heart',
@@ -79,6 +76,10 @@
 
 <style scoped>
   .remote-options-container{
+      /* the widths of the rows of the fields in this panel */
+      --cw-field-label-width: 8.3rem;
+      --cw-field-label-width-narrow: 9.6rem;
+      --cw-field-label-width-tiny: 6.8rem;
       margin-top: 0.9em;
   }
   .bubble-btn{
@@ -141,51 +142,6 @@
   .settings-box h2{
       text-align: center;
   }
-  .styled-select{
-      background-color: var(--cw-green);
-      color: var(--cw-lightgreen);
-      border: solid var(--cw-lightgreen);
-      padding: 0.5rem;
-      font-size: 1.25rem;
-      cursor: pointer;
-      box-shadow: inset 0rem 0rem 0.3rem 0.125rem var(--cw-black);
-      border-radius: 1.25rem;
-      text-align: center;
-  }
-  .styled-select::selection{
-      background-color: var(--cw-green);
-      color:var(--cw-lightgreen);
-      cursor: pointer;
-  }
-  .styled-select:hover{
-      background-color: var(--cw-lightgreen);
-      color: var(--cw-green);
-  }
-  .styled-select:focus{
-      background-color: var(--cw-lightgreen);
-      color: var(--cw-green);
-      border-radius: 2.5em;
-      cursor: pointer;
-  }
-  .styled-select::after{
-      content: '▼';
-      position: absolute;
-      right: 0.625rem;
-      pointer-events: none;
-      transition: 0.2s ease;
-  }
-  .styled-select:focus-within::after {
-    transform: rotateX(0.5turn) translateY(-2px);
-  }
-  .styled-select select::selection, .styled-select option:checked{
-    background-color: var(--cw-green);
-    color: var(--cw-lightgreen);
-  }
-  .styled-select option:hover{
-    background-color: var(--cw-green);
-    color:var(--cw-lightgreen);
-    cursor: pointer;
-  }
   @media only screen and (max-width: 1280px){
       .labelInputArea label{
           width: 9.6rem;
@@ -198,10 +154,6 @@
       }
       .labelInputArea input[type=number]{
           width: 20%;
-      }
-      .styled-select{
-          padding: 0.2rem;
-          font-size: 0.9rem;
       }
   }
   @media only screen and (max-width: 448px){
