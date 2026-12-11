@@ -102,33 +102,10 @@
                 assistant
               </span>
             </div>
-            <div class="processing-message-container">
-              <div class="bouncing-dots">
-                <div class="dot" />
-                <div class="dot" />
-                <div class="dot" />
-              </div>
-            </div>
+            <TypingIndicator />
           </div>
         </div>
-        <div class="chat-textarea inlined-menu">
-          <textarea
-            v-model="data.message"
-            v-focus="!isBusy" type="textarea" :class="{'disabled': isBusy}" 
-            :disabled="isBusy"
-            placeholder="Type a message..."
-            @keydown="handleEnter"
-          />
-          <div class="chat-buttons">
-            <button
-              class="safe-button" :class="{'disabled': isBusy}"
-              :disabled="isBusy"
-              @click="sendMessage()"
-            >
-              Send
-            </button>
-          </div>
-        </div>
+        <ChatInput v-model="data.message" :busy="isBusy" @send="sendMessage()" />
       </div>
       <dialog id="ChatBot-dialog-options" v-toggle-dialog="data.openOptions" class="chatbot-Options">
         <div class="inlined">
@@ -344,6 +321,8 @@ import TTSRemoteOptions from './TTSRemoteOptions.vue';
 import MultiProgressNodal from './MultiProgressModal.vue';
 import ConfirmModal from './ConfirmModal.vue';
 import CheckboxField from './ui/CheckboxField.vue';
+import ChatInput from './ChatInput.vue';
+import TypingIndicator from './TypingIndicator.vue';
 import DetailsPanel from './ui/DetailsPanel.vue';
 import AudioPlayer from './AudioPlayer.vue';
 import ReasoningBlock from './ReasoningBlock.vue';
@@ -379,13 +358,6 @@ const vScrollIntoView = {
  * @param {Boolean} - The Boolean value to control the element's focus. 
  * @example <input v-focus="shouldFocus" />
  */
-const vFocus = {
-    updated: (el, binding) => {
-        if(binding.value){
-            el.focus();
-        }
-    }
-};
 /** 
  * @brief Custom directive to toggle the visibility of a dialog element based on a Boolean value. 
  * @param {Boolean} - The Boolean value to control the dialog's visibility. 
@@ -604,19 +576,6 @@ const toggleOptions = () => {
         return;
     }
     data.openOptions = !data.openOptions;
-};
-const handleEnter = (event) => {
-    // Enter confirms the text being composed with an input method (Chinese, Japanese, Korean), it is not "send"
-    if(event.isComposing || event.keyCode === 229){
-        return;
-    }
-    if(event.key === "Enter" && event.shiftKey){
-        event.preventDefault();
-        data.message += "\n";
-    }else if(event.key === "Enter"){
-        event.preventDefault();
-        sendMessage();
-    }
 };
 const sendMessage = () => {
     if(!ChatBotStore.isModelLoaded){
@@ -1084,29 +1043,6 @@ onUnmounted(() => {
         content: "";
         background: radial-gradient(circle, var(--cw-white) 0%, transparent 60%);
     }
-    .chat-textarea{
-        display: flex;
-        flex-flow: row nowrap;
-        flex-grow: 1;
-        padding-top: 0.30rem;
-        max-width: inherit;
-        max-height: inherit;
-        border-top: solid var(--cw-lightgreen);
-        padding-bottom: 0.5em;
-    }
-    .chat-textarea textarea{
-        background-color: var(--cw-green);
-        color: var(--cw-lightgreen);
-        margin: 0.125em 0em 0em 0.125em;
-        box-shadow: inset 0em 0em 0.3em 0.125em var(--cw-black);
-        width: 80%;
-        font-size: 1.25rem;
-        resize: vertical;
-        border: none;
-        overflow-y: scroll;
-        word-wrap: break-word;
-        max-width: inherit;
-    }
     ::placeholder{
         color: var(--cw-lightgreen);
         opacity: 0.5;
@@ -1217,48 +1153,6 @@ onUnmounted(() => {
     }
     .horizontal-center{
         transform: translate(50%, 0%);
-    }
-    .processing-message-container{
-        display: flex;
-        flex-flow: row nowrap;
-        justify-content: center;
-        padding: 10px;
-        box-shadow: inset 0px 2px 8px 2px var(--cw-lightgreen);
-        border-radius: 2em;
-        width: 50px;
-        height: 25px;
-        box-sizing: content-box;
-    }
-    .bouncing-dots{
-        display: flex;
-        justify-content: space-between;
-        width: 30px;
-        position: relative;
-        bottom: -20px;
-    }
-    .dot{
-        width: 7.5px;
-        height: 7.5px;
-        background-color: var(--cw-lightgreen);
-        border-radius: 50%;
-        animation: bounce 1.5s infinite;
-    }
-    .dot:nth-child(1) {
-        animation-delay: 0s;
-    }
-    .dot:nth-child(2) {
-        animation-delay: 0.3s;
-    }
-    .dot:nth-child(3) {
-        animation-delay: 0.6s;
-    }
-    @keyframes bounce{
-        0%, 100% {
-            transform: translateY(0);
-        }
-        50% {
-            transform: translateY(-20px);
-        }
     }
     .chat-messages{
         width: inherit;

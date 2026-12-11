@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vite
 import { shallowMount, flushPromises } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { FakeWorker } from './helpers/FakeWorker';
+import { UI_STUBS } from './helpers/widgetHarness';
 
 vi.mock('@huggingface/transformers', () => ({
     pipeline: vi.fn(), env: {}, TextStreamer: class {}, mean_pooling: vi.fn(), RawAudio: class {},
@@ -38,7 +39,7 @@ describe('ChatBotWidget', () => {
         const wrapper = shallowMount(ChatBotWidget, {
             props: { emitter, greetings: 'Hello, how can I help?', ...props },
             attachTo: document.body,
-            global: { plugins, config: { errorHandler: (e) => errors.push(e) } },
+            global: { plugins, stubs: UI_STUBS, config: { errorHandler: (e) => errors.push(e) } },
         });
         wrapper.errors = errors;
         wrappers.push(wrapper);
