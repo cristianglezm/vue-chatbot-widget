@@ -53,6 +53,22 @@ describe('ChatBotWidget: position', () => {
         expect(place(w)).toEqual({ x: 104, y: 28 });
     });
 
+    it('is dragged by touch from the handle, and the handle says that it is grabbed meanwhile', async () => {
+        stubLayout();
+        const w = await h.mountWidget();
+        await vi.advanceTimersByTimeAsync(100);
+        const hand = () => w.find('.grab-hand');
+        expect(hand().classes()).not.toContain('grabbed');
+        await hand().trigger('touchstart', { touches: [{ clientX: 704, clientY: 628 }] });
+        expect(hand().classes()).toContain('grabbed');
+        document.dispatchEvent(Object.assign(new Event('touchmove'), { touches: [{ clientX: 104, clientY: 28 }] }));
+        await nextTick();
+        expect(place(w)).toEqual({ x: 104, y: 28 });
+        document.dispatchEvent(new Event('touchend'));
+        await nextTick();
+        expect(hand().classes()).not.toContain('grabbed');
+    });
+
     it('never moves the widget outside the top left corner', async () => {
         stubLayout();
         vi.stubGlobal('innerHeight', 300); // the open chat (500) does not fit at all

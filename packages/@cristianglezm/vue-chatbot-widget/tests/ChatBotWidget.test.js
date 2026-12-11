@@ -117,6 +117,7 @@ describe('ChatBotWidget', () => {
 
         it('with editable false the gear does nothing, and a config is required', async () => {
             const wrapper = await mountWidget({ props: { editable: false, config: {} } });
+            expect(wrapper.find('.gear-button').classes()).toContain('disabled');
             await wrapper.find('.gear-button').trigger('click');
             expect(wrapper.find('dialog').element.open).toBe(false);
 
