@@ -29,24 +29,9 @@ defineProps({
 });
 </script>
 
+<style scoped src="./bubble.css"></style>
 <style scoped>
     .cw-details{
         margin: 10px;
-    }
-    .bubble-btn{
-        font-size: x-large;
-        border: solid 1px var(--cw-lightgreen);
-        border-radius: 25px;
-        padding: 2px 5px 2px 5px;
-        box-shadow: inset 1px 1px 10px 2px var(--cw-lightgreen);
-        cursor: pointer;
-        margin-bottom: 20px;
-        margin-top: 20px;
-    }
-    .bubble-btn:hover{
-        background-color: var(--cw-lightgreen);
-        color: var(--cw-green);
-        border: solid 1px var(--cw-green);
-        box-shadow: inset 1px 1px 10px 2px var(--cw-black);
     }
 </style>

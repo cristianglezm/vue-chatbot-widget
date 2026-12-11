@@ -1,0 +1,21 @@
+/* The bubble: the look of a button that opens or does something small, and of the heading of a part of a panel that opens. */
+.bubble-btn{
+    font-size: x-large;
+    border: solid 1px var(--cw-lightgreen);
+    border-radius: 25px;
+    padding: 2px 5px 2px 5px;
+    box-shadow: inset 1px 1px 10px 2px var(--cw-lightgreen);
+    cursor: pointer;
+    margin-bottom: 20px;
+    margin-top: 20px;
+}
+.bubble-btn:hover:not(:disabled){
+    background-color: var(--cw-lightgreen);
+    color: var(--cw-green);
+    border: solid 1px var(--cw-green);
+    box-shadow: inset 1px 1px 10px 2px var(--cw-black);
+}
+.bubble-btn:disabled{
+    opacity: 0.5;
+    cursor: not-allowed;
+}
