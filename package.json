@@ -40,7 +40,7 @@
   "devDependencies": {
     "@playwright/test": "^1.65.1",
     "@tsconfig/node24": "^24.0.6",
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "@types/prismjs": "^1.26.6",
     "@vitejs/plugin-vue": "^6.0.11",
     "@vue/eslint-config-prettier": "^10.2.0",
@@ -55,6 +55,6 @@
     "vite": "^8.3.8",
     "vite-plugin-eslint": "^1.8.1",
     "vite-plugin-vue-devtools": "^8.2.1",
-    "vue-tsc": "^3.3.14"
+    "vue-tsc": "^3.4.1"
   }
 }
