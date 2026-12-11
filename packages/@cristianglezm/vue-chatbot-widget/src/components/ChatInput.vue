@@ -89,6 +89,14 @@ const handleEnter = (event) => {
         word-wrap: break-word;
         max-width: inherit;
     }
+    .chat-textarea textarea::placeholder{
+        color: var(--cw-lightgreen);
+        opacity: 0.5;
+    }
+    .chat-textarea textarea.disabled{
+        opacity: 0.5;
+        cursor: not-allowed !important;
+    }
     .chat-buttons{
         --cw-button-margin: 0rem 0.5rem 0rem 0.5rem;
     }

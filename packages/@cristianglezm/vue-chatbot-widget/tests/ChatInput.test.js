@@ -1,5 +1,7 @@
 import { describe, it, expect, afterEach } from 'vitest';
 import { mount } from '@vue/test-utils';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import ChatInput from '../src/components/ChatInput.vue';
 import TypingIndicator from '../src/components/TypingIndicator.vue';
 
@@ -82,6 +84,17 @@ describe('ChatInput', () => {
         expect(document.activeElement).not.toBe(wrapper.find('textarea').element);
         await wrapper.setProps({ busy: false });
         expect(document.activeElement).toBe(wrapper.find('textarea').element);
+    });
+});
+
+describe('the look of the input', () => {
+    // a rule of the widget does not reach inside a component: the field has to say how it looks when it is busy and empty
+    const css = readFileSync(join(import.meta.dirname, '../src/components/ChatInput.vue'), 'utf8');
+    it('dims the field while the chat is busy', () => {
+        expect(css).toMatch(/textarea\.disabled\s*\{[^}]*opacity: 0\.5/);
+    });
+    it('shows the placeholder paler than the text', () => {
+        expect(css).toMatch(/textarea::placeholder\s*\{[^}]*opacity: 0\.5/);
     });
 });
 

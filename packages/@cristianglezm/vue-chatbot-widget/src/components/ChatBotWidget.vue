@@ -987,10 +987,6 @@ onUnmounted(() => {
         content: "";
         background: radial-gradient(circle, var(--cw-white) 0%, transparent 60%);
     }
-    ::placeholder{
-        color: var(--cw-lightgreen);
-        opacity: 0.5;
-    }
     svg{
         filter: drop-shadow(3px 5px 2px rgb(0 0 0 / 0.4));
     }
@@ -1069,24 +1065,6 @@ onUnmounted(() => {
     }
     .expand-button{
         text-align: center;
-    }
-    .safe-button{
-        font-size: 1.25rem;
-        border-radius: 19.6rem 20.9rem 9.6rem 8.4rem;
-        margin: 0rem 0.5rem 0rem 0.5rem;
-        cursor: pointer;
-        border-color: var(--cw-lightgreen);
-        background-color: var(--cw-green);
-        color: var(--cw-lightgreen);
-    }
-    .safe-button:hover{
-        background-color: var(--cw-lightgreen);
-        border-color: var(--cw-green);
-        color: var(--cw-green);
-    }
-    .safe-button:disabled{
-        opacity: 0.5;
-        cursor: not-allowed !important;
     }
     .disabled{
         opacity: 0.5;
