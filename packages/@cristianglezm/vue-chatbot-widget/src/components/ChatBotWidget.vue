@@ -50,60 +50,25 @@
       <div v-if="data.chatOpened" class="chat-box">
         <div class="chat-messages">
           <div v-for="message in chatHistory" :key="message.id" class="fill-content">
-            <div v-if="message.role !== 'system'" class="" @mouseover="message.hover = true" @mouseleave="message.hover = false">
-              <div class="chat-message">
-                <div class="chat-role">
-                  <span>
-                    {{ message.role }}
-                  </span>
-                </div>
-                <div class="message-bubble">
-                  <ReasoningBlock v-if="message.reasoning" :text="message.reasoning.text" :streaming="message.reasoning.status === 'streaming'" />
-                  <span class="message-text">{{ message.content }}</span>
-                </div>
-              </div>
-              <div v-show="message.role === 'assistant' && message.hover" class="reg-btn">
-                <AudioPlayer 
-                  :audio-key="message.content"
-                  :audio-player="audioPlayer"
-                  :is-audio-playing="data.processingAudio"
-                  :mode="'wf'"
-                  :render-mode="'bars'"
-                  :render-sample-range="5"
-                  :max-width="200"
-                  :height="32"
-                  @on-request-audio="requestAudio"
-                />
-                <button
-                  class="safe-button reg-btn"
-                  :class="{'disabled': isBusy}"
-                  :disabled="isBusy"
-                  @click="regenerate(message.id)"
-                >
-                  Regenerate
-                </button>
-              </div>
+            <div v-if="message.role !== 'system'" @mouseover="hoveredId = message.id" @mouseleave="hoveredId = null">
+              <ChatMessage
+                :role="message.role" :content="message.content"
+                :reasoning="message.reasoning ? { text: message.reasoning.text, streaming: message.reasoning.status === 'streaming' } : null"
+              />
+              <MessageActions
+                v-show="message.role === 'assistant' && hoveredId === message.id"
+                :content="message.content" :audio-player="audioPlayer" :processing-audio="data.processingAudio" :busy="isBusy"
+                @request-audio="requestAudio" @regenerate="regenerate(message.id)"
+              />
             </div>
           </div>
-          <div v-if="pendingShown" class="chat-message">
-            <div class="chat-role">
-              <span>
-                assistant
-              </span>
-            </div>
-            <div v-scroll-into-view class="message-bubble">
-              <ReasoningBlock v-if="pending.thinking || pending.reasoning" :text="pending.reasoning ?? ''" :streaming="pending.thinking" />
-              <span class="message-text">{{ pending.content }}</span>
-            </div>
-          </div>
-          <div v-if="data.processingMessage && !pendingShown" id="pending-msg" v-scroll-into-view class="chat-message">
-            <div class="chat-role">
-              <span>
-                assistant
-              </span>
-            </div>
+          <ChatMessage
+            v-if="pendingShown" role="assistant" :content="pending.content" follow
+            :reasoning="pending.thinking || pending.reasoning ? { text: pending.reasoning ?? '', streaming: pending.thinking } : null"
+          />
+          <ChatMessage v-if="data.processingMessage && !pendingShown" id="pending-msg" v-scroll-into-view role="assistant">
             <TypingIndicator />
-          </div>
+          </ChatMessage>
         </div>
         <ChatInput v-model="data.message" :busy="isBusy" @send="sendMessage()" />
       </div>
@@ -322,10 +287,11 @@ import MultiProgressNodal from './MultiProgressModal.vue';
 import ConfirmModal from './ConfirmModal.vue';
 import CheckboxField from './ui/CheckboxField.vue';
 import ChatInput from './ChatInput.vue';
+import ChatMessage from './ChatMessage.vue';
+import MessageActions from './MessageActions.vue';
+import { vScrollIntoView } from '../directives/scrollIntoView';
 import TypingIndicator from './TypingIndicator.vue';
 import DetailsPanel from './ui/DetailsPanel.vue';
-import AudioPlayer from './AudioPlayer.vue';
-import ReasoningBlock from './ReasoningBlock.vue';
 import { splitReasoning } from '../services/reasoning';
 import ErrorModal from './ErrorModal.vue';
 
@@ -334,30 +300,6 @@ const ErrorStore = useErrorStore();
 const ChatBotStore = useChatBotStore();
 const KokoroStore = useKokoroStore();
 const vectorStore = useVectorStore();
-/**
- * @brief scroll the element into view when rendered or updated.
- * @param {None} No parameters expected.
- * @example <div v-scroll-into-view >...</div>
- */
-const vScrollIntoView = {
-    mounted: (el) => { 
-        el.scrollIntoView({
-            block: "end",
-            behavior: "smooth"
-        });
-    },
-    updated: (el) => {
-        el.scrollIntoView({
-            block: "end",
-            behavior: "smooth"
-        });
-    }
-};
-/** 
- * @brief Custom directive to set focus on an element based on a Boolean value. 
- * @param {Boolean} - The Boolean value to control the element's focus. 
- * @example <input v-focus="shouldFocus" />
- */
 /** 
  * @brief Custom directive to toggle the visibility of a dialog element based on a Boolean value. 
  * @param {Boolean} - The Boolean value to control the dialog's visibility. 
@@ -431,6 +373,8 @@ const chatBox = ref(null);
 let parentElementDisplay = ref(null);
 let observer;
 const audioPlayer = ref(null);
+// the message that the pointer is over, for the buttons that show on an answer
+const hoveredId = ref(null);
 let queue = ref([]);
 const data = reactive({
     chatOpened: false,
@@ -1163,53 +1107,9 @@ onUnmounted(() => {
         overflow-y: auto;
         scrollbar-color:  var(--cw-lightgreen) var(--cw-green);
     }
-    .chat-message{
-        display: flex;
-        align-items: center;
-        gap: 10px;
-        width: inherit;
-        height: inherit;
-        flex-flow: row nowrap;
-        padding-top: 20px;
-    }
-    .chat-role{
-        font-size: 0.9rem;
-        color: var(--cw-lightgreen);
-        background: var(--cw-green);
-        border-radius: 0em 50% 50% 0%;
-        box-shadow: inset 0px 2px 8px 2px var(--cw-lightgreen);
-        padding: 1.5em;
-        opacity: 0.8;
-    }
-    .chat-role::selection{
-        background-color: var(--cw-lightgreen);
-        color: var(--cw-green);
-    }
     span::selection{
         background-color: var(--cw-lightgreen);
         color: var(--cw-green);
-    }
-    .message-bubble{
-        color: var(--cw-lightgreen);
-        border-radius: 15px;
-        padding: 5px 10px;
-        box-shadow: inset 0px 2px 8px 2px var(--cw-lightgreen);
-        opacity: 0.8;
-        white-space: pre-wrap;
-        word-wrap: break-word;
-        width: fit-content;
-        margin-right: 1em;
-    }
-    .message-bubble::selection{
-        background-color: var(--cw-lightgreen);
-        color: var(--cw-green);
-    }
-    .reg-btn{
-        justify-content: flex-end;
-        display: flex;
-        flex-flow: row nowrap;
-        font-size: 0.9rem;
-        margin-top: 2px;
     }
     /* the widths of the rows of the fields in the options of the widget */
     .widget-options{

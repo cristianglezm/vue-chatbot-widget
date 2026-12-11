@@ -301,6 +301,10 @@ describe('ChatBotWidget', () => {
             await nextTick();
             expect(bubbles(wrapper).at(-1)).toBe('Hello!');
             expect(wrapper.find('.bouncing-dots').exists()).toBe(false);
+            // the answer that is being written is followed, what was written before is not
+            const rows = wrapper.findAllComponents({ name: 'ChatMessage' });
+            expect(rows.at(-1).props('follow')).toBe(true);
+            expect(rows.slice(0, -1).every((row) => row.props('follow') === false)).toBe(true);
 
             chatbot.reply({ jobType: 'response', response: [{ generated_text: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: 'Hello!' }] }] });
             chatbot.reply({ jobType: 'done' });

@@ -175,6 +175,8 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             await nextTick();
             expect(h.sent(h.kokoro, 'audioGen')).toEqual([{ jobType: 'audioGen', text: 'say this' }]);
             expect(h.busy(wrapper)).toBe(true);
+            // the player of every answer is told that audio is being made
+            expect(wrapper.findAllComponents({ name: 'MessageActions' }).every((a) => a.props('processingAudio') === true)).toBe(true);
         });
 
         it('tells the user the speech model is not loaded', async () => {
@@ -238,6 +240,26 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             messages(wrapper)[2].element.parentElement.dispatchEvent(new MouseEvent('mouseleave'));
             await nextTick();
             expect(regenerate(wrapper)[2].isVisible()).toBe(false);
+        });
+
+        it('does not write the hover on the message that is kept in the store', async () => {
+            const wrapper = await h.mountWidget();
+            await conversation(wrapper);
+            await messages(wrapper)[2].trigger('mouseover');
+            expect(regenerate(wrapper)[2].isVisible()).toBe(true);
+            expect(h.chatStore.getChatHistory.every((m) => !('hover' in m))).toBe(true);
+        });
+
+        it('asks again for the answer that was chosen, not for the last one', async () => {
+            const wrapper = await h.mountWidget();
+            await conversation(wrapper);
+            await h.chatStore.addMessage('user', 'and then?');
+            await h.chatStore.addMessage('assistant', 'the second answer');
+            await nextTick();
+            expect(regenerate(wrapper)).toHaveLength(5);
+            await messages(wrapper)[2].trigger('mouseover'); // the first answer
+            await regenerate(wrapper)[2].trigger('click');
+            expect(h.sent(h.chatbot, 'streaming')[0].messages.map((m) => m.content)).toEqual(['Hello, how can I help?', 'what now?']);
         });
 
         it('drops that answer and asks again with what came before', async () => {
