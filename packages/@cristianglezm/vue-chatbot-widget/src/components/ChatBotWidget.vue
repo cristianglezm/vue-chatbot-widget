@@ -135,19 +135,16 @@
           <h2>Options</h2>
           <span class="close" @click="toggleOptions()">&times;</span>
         </div>
-        <div>
-          <div class="option-box labelInputArea">
-            <ToolTip :info="'if checked it will automatically generate text-to-speech for each message generated.'" />
-            <label for="generateSpeech">Generate Speech: </label>
-            <input id="generateSpeech" v-model="data.options.generateSpeech" type="checkbox" @change="onChange">
-          </div>
-          <div class="option-box labelInputArea">
-            <ToolTip :info="'if checked it will use embeddings. (it can use a bit more memory)'" />
-            <label for="useEmbeddings">Use Embeddings: </label>
-            <input id="useEmbeddings" v-model="data.options.useEmbeddings" type="checkbox" @change="onChange">
-          </div>
-          <details style="margin: 10px;">
-            <summary class="bubble-btn">LLM Options</summary>
+        <div class="widget-options">
+          <CheckboxField
+            v-model="data.options.generateSpeech" class="option-box" input-id="generateSpeech" label="Generate Speech: "
+            tooltip="if checked it will automatically generate text-to-speech for each message generated." @change="onChange"
+          />
+          <CheckboxField
+            v-model="data.options.useEmbeddings" class="option-box" input-id="useEmbeddings" label="Use Embeddings: "
+            tooltip="if checked it will use embeddings. (it can use a bit more memory)" @change="onChange"
+          />
+          <DetailsPanel summary="LLM Options">
             <SwitchPanel :mode="ChatBotStore.isLocal" :left="'Model Options'" :right="'Remote Options'" @on-change="togglePanelLLM">
               <template #left>
                 <ChatBotModelOptions :emitter="emitter" />
@@ -156,9 +153,8 @@
                 <LLMRemoteOptions />
               </template>
             </SwitchPanel>
-          </details>
-          <details style="margin: 10px;">
-            <summary class="bubble-btn">TTS Options</summary>
+          </DetailsPanel>
+          <DetailsPanel summary="TTS Options">
             <SwitchPanel :mode="KokoroStore.isLocal" :left="'Model Options'" :right="'Remote Options'" @on-change="togglePanelKokoro">
               <template #left>
                 <KokoroModelOptions :emitter="emitter" />
@@ -167,7 +163,7 @@
                 <TTSRemoteOptions />
               </template>
             </SwitchPanel>
-          </details>
+          </DetailsPanel>
         </div>
       </dialog>
     </div>
@@ -341,13 +337,14 @@ import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
 import { useDraggable } from '../composables/useDraggable';
 import SwitchPanel from './SwitchPanel.vue';
-import ToolTip from './ToolTip.vue';
 import ChatBotModelOptions from './ChatBotModelOptions.vue';
 import KokoroModelOptions from './KokoroModelOptions.vue';
 import LLMRemoteOptions from './LLMRemoteOptions.vue';
 import TTSRemoteOptions from './TTSRemoteOptions.vue';
 import MultiProgressNodal from './MultiProgressModal.vue';
 import ConfirmModal from './ConfirmModal.vue';
+import CheckboxField from './ui/CheckboxField.vue';
+import DetailsPanel from './ui/DetailsPanel.vue';
 import AudioPlayer from './AudioPlayer.vue';
 import ReasoningBlock from './ReasoningBlock.vue';
 import { splitReasoning } from '../services/reasoning';
@@ -1211,26 +1208,6 @@ onUnmounted(() => {
         opacity: 0.5;
         cursor: not-allowed !important;
     }
-    .bubble-btn{
-        font-size: x-large;
-        border: solid 1px var(--cw-lightgreen);
-        border-radius: 25px;
-        padding: 2px 5px 2px 5px;
-        box-shadow: inset 1px 1px 10px 2px var(--cw-lightgreen);
-        cursor: pointer;
-        margin-bottom: 20px;
-        margin-top: 20px;
-    }
-    .bubble-btn:hover{
-        background-color: var(--cw-lightgreen);
-        color: var(--cw-green);
-        border: solid 1px var(--cw-green);
-        box-shadow: inset 1px 1px 10px 2px var(--cw-black);
-    }
-    .bubble-btn:disabled{
-        opacity: 0.5;
-        cursor: not-allowed !important;
-    }
     .disabled{
         opacity: 0.5;
         cursor: not-allowed !important;
@@ -1340,53 +1317,15 @@ onUnmounted(() => {
         font-size: 0.9rem;
         margin-top: 2px;
     }
-    .labelInputArea {
-        display: block;
-        padding-top: 0.31rem;
-    }
-    .labelInputArea label{
-        width: 10.3rem;
-        display: inline-block;
-        margin: 0rem 0rem 0rem 0.93rem;
-    }
-    .labelInputArea input[type=checkbox]{
-        background-color: var(--cw-green);
-        color:var(--cw-lightgreen);
-        border: solid var(--cw-lightgreen);
-        cursor: pointer;
-        display: inline-grid;
-        place-content: center;
-        grid-template-columns: 0.5em auto;
-        gap: 0.1em;
-        font-size: 2rem;
-        font-weight: bold;
-        -webkit-appearance: none;
-        appearance: none;
-        box-shadow: inset 0rem 0rem 0.2rem 0.125rem var(--cw-black);
-    }
-    .labelInputArea input[type="checkbox"]::before {
-        content: "";
-        width: 0.65em;
-        height: 0.65em;
-        transform: scale(0);
-        transition: 120ms transform cubic-bezier(0.175, 0.885, 0.32, 1.275);
-        box-shadow: inset 2em 2em var(--cw-lightgreen);
-        transform-origin: top left;
-        clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
-    }
-    .labelInputArea input[type="checkbox"]:checked::before {
-        transform: scale(1);
+    /* the widths of the rows of the fields in the options of the widget */
+    .widget-options{
+        --cw-field-label-width: 10.3rem;
+        --cw-field-label-width-narrow: 10.6rem;
+        --cw-field-label-width-tiny: 10.6rem;
     }
     .option-box {
         text-align: center;
         margin-bottom: 0.6rem;
-    }
-    @media only screen and (max-width: 1280px){
-        .labelInputArea label{
-            width: 10.6rem;
-            display: inline-block;
-            margin: 0rem 0rem 0rem 0.93rem;
-        }
     }
     @keyframes pulse{
         0%, 100% {

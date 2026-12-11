@@ -18,8 +18,7 @@
       tooltip="every server here speaks the OpenAI API. llama.cpp (and others) also take extra sampling options (top k, min p, repeat penalty); a strict server, OpenAI itself, rejects the options it does not know: pick standard only for it"
       :options="kinds" @change="saveRemoteOptions"
     />
-    <details style="margin: 10px;">
-      <summary class="bubble-btn">Advanced Options</summary>
+    <DetailsPanel summary="Advanced Options">
       <NumberField
         v-model="data.remoteOptions.max_tokens" input-id="max-tokens" label="max tokens: " tooltip="Limits the maximum number of tokens generated in one response."
         @change="saveRemoteOptions"
@@ -40,7 +39,7 @@
         v-model="data.remoteOptions.top_p" input-id="top_p" label="top p: " tooltip="Considers tokens until their cumulative probability exceeds P."
         @change="saveRemoteOptions"
       />
-    </details>
+    </DetailsPanel>
   </div>
 </template>
 
@@ -48,6 +47,7 @@
   import { reactive } from 'vue';
   import { useChatBotStore } from '../stores/ChatBotStore';
   import NumberField from './ui/NumberField.vue';
+  import DetailsPanel from './ui/DetailsPanel.vue';
   import SelectField from './ui/SelectField.vue';
   import TextField from './ui/TextField.vue';
   import { supportedOptions, toServerKind } from '../protocol/generation';
@@ -78,26 +78,6 @@
     --cw-field-label-width-narrow: 9.6rem;
     --cw-field-label-width-tiny: 7.5rem;
     --cw-field-control-width-tiny: 15%;
-  }
-  .bubble-btn{
-    font-size: x-large;
-    border: solid 1px var(--cw-lightgreen);
-    border-radius: 25px;
-    padding: 2px 5px 2px 5px;
-    box-shadow: inset 1px 1px 10px 2px var(--cw-lightgreen);
-    cursor: pointer;
-    margin-bottom: 20px;
-    margin-top: 20px;
-  }
-  .bubble-btn:hover{
-    background-color: var(--cw-lightgreen);
-    color: var(--cw-green);
-    border: solid 1px var(--cw-green);
-    box-shadow: inset 1px 1px 10px 2px var(--cw-black);
-  }
-  .bubble-btn:disabled{
-      opacity: 0.5;
-      cursor: not-allowed !important;
   }
   .labelInputArea{
       display: block;

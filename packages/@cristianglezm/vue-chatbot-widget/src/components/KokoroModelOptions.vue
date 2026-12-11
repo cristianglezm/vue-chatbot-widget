@@ -10,12 +10,13 @@
       <label for="kokoro-model-id"> Model: </label>
       <input id="kokoro-model-id" v-model="data.modelOptions.model" type="text" :class="{'disabled': !isLocalHost}" :disabled="isLocalHost === false" :placeholder="data.defaultModel" @change="onChange()">
     </div>
-    <div id="kokoro-device-option" class="option-box labelInputArea">
-      <ToolTip :info="'where to run the model'" />
-      <label for="kokoro-device-cpu"> Device: </label>
-      <input id="kokoro-device-cpu" v-model="data.modelOptions.device" type="radio" name="kokoro-device" value="CPU" @change="onChange()"> CPU
-      <input id="kokoro-device-gpu" v-model="data.modelOptions.device" type="radio" name="kokoro-device" :disabled="isGPUAvailable() === false" value="GPU" @change="onChange()"> GPU
-    </div>
+    <FieldRow id="kokoro-device-option" class="option-box" label=" Device: " tooltip="where to run the model" input-id="kokoro-device-cpu">
+      <RadioField v-model="data.modelOptions.device" input-id="kokoro-device-cpu" name="kokoro-device" value="CPU" label="CPU" @change="onChange()" />
+      <RadioField
+        v-model="data.modelOptions.device" input-id="kokoro-device-gpu" name="kokoro-device" value="GPU" label="GPU"
+        :disabled="isGPUAvailable() === false" @change="onChange()"
+      />
+    </FieldRow>
     <SelectField
       id="kokoro-model-dtype" v-model="data.modelOptions.dtype" class="option-box" input-id="kokoro-quant-select-dtype" label=" DType: "
       tooltip="select which quantification the model will have." name="quants-dtype" :options="quants.map((value) => ({ value }))" @change="onChange()"
@@ -52,6 +53,8 @@
     import CacheManager from './CacheManager.vue';
     import ToolTip from './ToolTip.vue';
     import SelectField from './ui/SelectField.vue';
+import FieldRow from './ui/FieldRow.vue';
+import RadioField from './ui/RadioField.vue';
     import SafeButton from './ui/SafeButton.vue';
 
     const props = defineProps({
@@ -258,39 +261,6 @@
           width: 50%;
           font-size: 1.25rem;
       }
-      .labelInputArea input[type=radio]{
-          background-color: var(--cw-green);
-          color:var(--cw-lightgreen);
-          border: solid var(--cw-lightgreen);
-          border-radius: 1.25rem;
-          cursor: pointer;
-          display: inline-grid;
-          place-content: center;
-          grid-template-columns: 0.5em auto;
-          gap: 0.1em;
-          font-size: 2rem;
-          font-weight: bold;
-          -webkit-appearance: none;
-          appearance: none;
-          box-shadow: inset 0rem 0rem 0.2rem 0.125rem var(--cw-black);
-      }
-      .labelInputArea input[type="radio"]::before{
-          content: "";
-          width: 0.60em;
-          height: 0.65em;
-          transform: scale(0);
-          transition: 120ms transform cubic-bezier(0.175, 0.885, 0.32, 1.275);
-          box-shadow: inset 2em 2em var(--cw-lightgreen);
-          transform-origin: top left;
-          clip-path: circle(9px);
-      }
-      .labelInputArea input[type="radio"]:checked::before{
-          transform: scale(1);
-      }
-      .labelInputArea input[type="radio"]:disabled{
-        opacity: 0.5;
-        cursor: not-allowed;
-      }
       .disabled{
         cursor: not-allowed;
         opacity: 0.5;
@@ -308,12 +278,6 @@
         .labelInputArea input[type=text]{
             width: 48%;
             font-size: 0.9rem;
-        }
-        .labelInputArea input[type=radio]{
-            font-size: 0.9rem;
-        }
-        .labelInputArea input[type="radio"]::before{
-            clip-path: circle(3px);
         }
       }
       @media only screen and (max-width: 448px){

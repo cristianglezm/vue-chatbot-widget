@@ -121,6 +121,17 @@ describe.each(CASES)('%s: the options', (name, storeName, STORAGE, prefix, defau
         expect(wrapper.find(`#${prefix}-device-gpu`).element.disabled).toBe(false);
     });
 
+    it('the device that is chosen is saved', async () => {
+        vi.stubGlobal('navigator', { ...navigator, gpu: {} });
+        mountIt();
+        await set(`#${prefix}-device-gpu`);
+        expect(store.modelOptions.device).toBe('GPU');
+        expect(JSON.parse(localStorage.getItem(STORAGE)).device).toBe('GPU');
+        await set(`#${prefix}-device-cpu`);
+        expect(store.modelOptions.device).toBe('CPU');
+        expect(JSON.parse(localStorage.getItem(STORAGE)).device).toBe('CPU');
+    });
+
     describe('the button title', () => {
         it('says Download when the files are not cached', async () => {
             cache.size = 0;

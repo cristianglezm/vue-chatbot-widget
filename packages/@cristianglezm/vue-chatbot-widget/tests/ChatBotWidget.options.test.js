@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { nextTick } from 'vue';
-import { useWidgetHarness, OPTIONS_KEY } from './helpers/widgetHarness';
+import { useWidgetHarness, OPTIONS_KEY, UI_STUBS } from './helpers/widgetHarness';
 
 vi.mock('@huggingface/transformers', () => ({
     pipeline: vi.fn(), env: {}, TextStreamer: class {}, mean_pooling: vi.fn(), RawAudio: class {},
@@ -26,7 +26,7 @@ describe('ChatBotWidget: options, panels and config', () => {
             localStorage.removeItem(OPTIONS_KEY);
             wrapper.unmount();
             h.wrappers = [];
-            const fresh = (await import('@vue/test-utils')).shallowMount(h.ChatBotWidget, { props: { emitter: h.emitter }, attachTo: document.body });
+            const fresh = (await import('@vue/test-utils')).shallowMount(h.ChatBotWidget, { props: { emitter: h.emitter }, attachTo: document.body, global: { stubs: UI_STUBS } });
             h.wrappers.push(fresh);
             expect(checkbox(fresh, 'generateSpeech').element.checked).toBe(false);
             expect(checkbox(fresh, 'useEmbeddings').element.checked).toBe(true);
@@ -44,7 +44,7 @@ describe('ChatBotWidget: options, panels and config', () => {
             first.unmount();
             h.wrappers = [];
             const { shallowMount } = await import('@vue/test-utils');
-            const second = shallowMount(h.ChatBotWidget, { props: { emitter: h.emitter }, attachTo: document.body });
+            const second = shallowMount(h.ChatBotWidget, { props: { emitter: h.emitter }, attachTo: document.body, global: { stubs: UI_STUBS } });
             h.wrappers.push(second);
             expect(checkbox(second, 'useEmbeddings').element.checked).toBe(true);
         });

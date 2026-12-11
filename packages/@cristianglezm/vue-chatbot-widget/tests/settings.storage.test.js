@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeAll, afterEach } from 'vitest';
 import { shallowMount } from '@vue/test-utils';
 import { nextTick } from 'vue';
-import { useWidgetHarness, OPTIONS_KEY } from './helpers/widgetHarness';
+import { useWidgetHarness, OPTIONS_KEY, UI_STUBS } from './helpers/widgetHarness';
 
 vi.mock('@huggingface/transformers', () => ({
     pipeline: vi.fn(), env: {}, TextStreamer: class {}, mean_pooling: vi.fn(), RawAudio: class {},
@@ -21,7 +21,7 @@ describe('what the widget saves: the storage can be wrong, full or blocked', () 
         const errors = [];
         const wrapper = shallowMount(h.ChatBotWidget, {
             props: { emitter: h.emitter, greetings: 'Hello' }, attachTo: document.body,
-            global: { config: { errorHandler: (e) => errors.push(e) } },
+            global: { stubs: UI_STUBS, config: { errorHandler: (e) => errors.push(e) } },
         });
         h.wrappers.push(wrapper);
         vi.advanceTimersByTime(60);
@@ -81,7 +81,7 @@ describe('what the widget saves: the storage can be wrong, full or blocked', () 
             const errors = [];
             const wrapper = shallowMount(h.ChatBotWidget, {
                 props: { emitter: h.emitter }, attachTo: document.body,
-                global: { config: { errorHandler: (e) => errors.push(e) } },
+                global: { stubs: UI_STUBS, config: { errorHandler: (e) => errors.push(e) } },
             });
             h.wrappers.push(wrapper);
             await nextTick();
@@ -188,7 +188,7 @@ describe('the prefix of the keys', () => {
             const { pinia, chat } = storesWith(options);
             h.chatStore = chat;
             const wrapper = shallowMount(h.ChatBotWidget, {
-                props: { emitter: h.emitter }, attachTo: document.body, global: { plugins: [pinia] },
+                props: { emitter: h.emitter }, attachTo: document.body, global: { stubs: UI_STUBS, plugins: [pinia] },
             });
             h.wrappers.push(wrapper);
             await nextTick();

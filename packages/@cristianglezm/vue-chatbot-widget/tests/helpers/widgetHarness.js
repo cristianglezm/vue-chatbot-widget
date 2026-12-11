@@ -3,6 +3,10 @@ import { shallowMount } from '@vue/test-utils';
 import { nextTick } from 'vue';
 import { FakeWorker } from './FakeWorker';
 
+// the small ui components are the markup of the options: a test that mounts the widget with shallowMount renders them (and the row
+// that they are in), and the panels and modals stay stubs
+export const UI_STUBS = { CheckboxField: false, DetailsPanel: false, FieldRow: false };
+
 export const OPTIONS_KEY = 'chatbotWidget#Options';
 
 /**
@@ -64,7 +68,7 @@ export const useWidgetHarness = () => {
         const wrapper = shallowMount(h.ChatBotWidget, {
             props: { emitter: h.emitter, greetings: 'Hello, how can I help?', ...props },
             attachTo: document.body,
-            global: { plugins, stubs, config: { errorHandler: (e) => errors.push(e) } },
+            global: { plugins, stubs: { ...UI_STUBS, ...stubs }, config: { errorHandler: (e) => errors.push(e) } },
         });
         wrapper.errors = errors;
         h.wrappers.push(wrapper);
