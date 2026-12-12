@@ -326,8 +326,8 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             h.chatbot.reply({ jobType: 'updateBtnTitle', eventName: 'ChatBotModelOptions#updateBtnTitle', event: '' });
             await nextTick();
             expect(announced).toHaveBeenCalledOnce();
-            // a request is posted for the documents too, with nothing to embed
-            expect(h.sent(h.chatbot, 'embeddings').map((m) => [m.type, m.texts])).toEqual([['tool', ['get the weather']], ['document', []]]);
+            // nothing is asked for the documents: there are none
+            expect(h.sent(h.chatbot, 'embeddings').map((m) => [m.type, m.texts])).toEqual([['tool', ['get the weather']]]);
             expect(h.chatStore.getLastMessage().content).toBe('I am computing the embeddings, please wait.');
             expect(wrapper.exists()).toBe(true);
         });

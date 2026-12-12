@@ -486,6 +486,23 @@ const toggleOptions = () => {
     }
     data.openOptions = !data.openOptions;
 };
+// the tools and documents that are close to the embeddings of a message. Embeddings of another size than the stored ones (another
+// model made them) cannot be compared: every tool and document is used, the error is said, and they are computed again at the next send
+const retrieveFor = (embeddings) => {
+    try{
+        return {
+            tools: props.tools ? vectorStore.retrieveTools(embeddings, data.options.threshold) : null,
+            documents: props.documents ? vectorStore.retrieveDocuments(embeddings, data.options.threshold) : null,
+        };
+    }catch(_){
+        ErrorStore.push("The embeddings of the message do not match the ones of the tools and documents (another model made them). Every tool and document is used, and the embeddings will be computed again.");
+        data.computedEmbeddings = false;
+        return {
+            tools: props.tools ? vectorStore.getTools : null,
+            documents: props.documents ? vectorStore.documentsKeys() : null,
+        };
+    }
+};
 const sendMessage = () => {
     if(!ChatBotStore.isModelLoaded){
         ErrorStore.push("ChatBot not loaded, please load it by clicking the red dot.");
@@ -496,11 +513,15 @@ const sendMessage = () => {
     }
     if(!data.computedEmbeddings && data.options.useEmbeddings){
         computeEmbeddings();
-        return;
+        if(data.pendingEmbeddings > 0){
+            // the message waits in the box until they are computed; with nothing to compute it is sent now
+            return;
+        }
     }
     data.processingMessage = true;
     ChatBotStore.addMessage("user", toRaw(data.message));
-    if(data.options.useEmbeddings){
+    // with nothing to retrieve from there is nothing to gain from embedding the message
+    if(data.options.useEmbeddings && vectorStore.getLength > 0){
         ChatBotStore.requestEmbeddings("user", [data.message]);
     }else{
         let tools = null;
@@ -538,22 +559,11 @@ const regenerate = (id) => {
         }
         return previousMessage;
     };
-    let tools = null;
-    let documents = null;
     let message = getMessageBeforeID(id);
-    if(props.tools){
-        if(data.options.useEmbeddings && message && message.embeddings){
-            tools = vectorStore.retrieveTools(message.embeddings, data.options.threshold);
-        }else{
-            tools = vectorStore.getTools;
-        }
-    }
-    if(props.documents){
-        if(data.options.useEmbeddings && message && message.embeddings){
-            documents = vectorStore.retrieveDocuments(message.embeddings, data.options.threshold);
-        }else{
-            documents = vectorStore.documentsKeys();
-        }
+    let tools = props.tools ? vectorStore.getTools : null;
+    let documents = props.documents ? vectorStore.documentsKeys() : null;
+    if(data.options.useEmbeddings && message && message.embeddings){
+        ({ tools, documents } = retrieveFor(message.embeddings));
     }
     ChatBotStore.requestRegenerate(id, 
     {
@@ -591,10 +601,18 @@ const playNextAudio = () => {
 const computeEmbeddings = () => {
     if(data.options.useEmbeddings && !data.computedEmbeddings){
         data.computedEmbeddings = true;
-        let tools = vectorStore.toolsKeys();
-        let documents = vectorStore.documentsKeys();
-        ChatBotStore.requestEmbeddings('tool', tools);
-        ChatBotStore.requestEmbeddings('document', documents);
+        const tools = vectorStore.toolsKeys();
+        const documents = vectorStore.documentsKeys();
+        if(tools.length === 0 && documents.length === 0){
+            // nothing to compute: nothing to ask, nothing to say, and nobody waits
+            return;
+        }
+        if(tools.length){
+            ChatBotStore.requestEmbeddings('tool', tools);
+        }
+        if(documents.length){
+            ChatBotStore.requestEmbeddings('document', documents);
+        }
         data.pendingEmbeddings = vectorStore.getLength;
         ChatBotStore.addMessage("info", "I am computing the embeddings, please wait.");
     }
@@ -660,14 +678,7 @@ onMounted(() => {
         props.emitter.emit(e.eventName, e.event);
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#userEmbeddings', (e) => {
-        let tools = null;
-        let documents = null;
-        if(props.tools){
-            tools = vectorStore.retrieveTools(e.embeddings, data.options.threshold);
-        }
-        if(props.documents){
-            documents = vectorStore.retrieveDocuments(e.embeddings, data.options.threshold);
-        }
+        const { tools, documents } = retrieveFor(e.embeddings);
         ChatBotStore.requestStreamingChat({
             chat_template: props.chatTemplate, 
             tools: tools, 
