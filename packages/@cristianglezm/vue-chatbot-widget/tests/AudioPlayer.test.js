@@ -254,5 +254,65 @@ describe('AudioPlayer', () => {
     });
 
     // the players share one <audio> element, so two can "play" at once and animate the same audio
-    it.todo('only one player plays at a time');
+    describe('players that share one audio element', () => {
+        const OTHER = 'what the assistant said before';
+        beforeEach(async () => { await kokoro.addAudio(OTHER, 'blob:other'); });
+
+        it('only one plays at a time: playing another stops the one that was playing', async () => {
+            const first = player();
+            const second = player({ audioKey: OTHER });
+            await play(first); await flushPromises();
+            expect(playing(first)).toBe(true);
+            await play(second); await flushPromises();
+            expect(playing(second)).toBe(true);
+            expect(playing(first)).toBe(false);
+            expect(audio.src).toContain('blob:other');
+            expect(audio.play).toHaveBeenCalledTimes(2);
+        });
+
+        it('stops the one that was playing before the other one starts, so that the new audio is not paused', async () => {
+            const first = player();
+            const second = player({ audioKey: OTHER });
+            await play(first); await flushPromises();
+            const order = [];
+            audio.pause = vi.fn(() => order.push('pause'));
+            audio.play = vi.fn(async () => { order.push('play'); });
+            await play(second); await flushPromises();
+            expect(order).toEqual(['pause', 'play']);
+        });
+
+        it('lets the same one start again after it stopped, and one that finished is not stopped again', async () => {
+            const first = player();
+            const second = player({ audioKey: OTHER });
+            await play(first); await flushPromises();
+            await first.findAll('button')[1].trigger('click');
+            expect(playing(first)).toBe(false);
+            audio.pause.mockClear();
+            await play(second); await flushPromises();
+            expect(audio.pause).not.toHaveBeenCalled();
+            expect(playing(second)).toBe(true);
+        });
+
+        it('players of another widget, with their own audio element, do not stop each other', async () => {
+            const elsewhere = makeAudio();
+            const first = player();
+            const second = player({ audioKey: OTHER, audioPlayer: elsewhere });
+            await play(first); await flushPromises();
+            await play(second); await flushPromises();
+            expect(playing(first)).toBe(true);
+            expect(playing(second)).toBe(true);
+        });
+
+        it('a player that is unmounted gives its place up', async () => {
+            const first = player();
+            await play(first); await flushPromises();
+            first.unmount();
+            wrappers.splice(wrappers.indexOf(first), 1);
+            const second = player({ audioKey: OTHER });
+            audio.pause.mockClear();
+            await play(second); await flushPromises();
+            expect(audio.pause).not.toHaveBeenCalled();
+            expect(playing(second)).toBe(true);
+        });
+    });
 });

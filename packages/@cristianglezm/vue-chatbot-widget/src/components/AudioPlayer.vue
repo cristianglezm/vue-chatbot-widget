@@ -76,6 +76,7 @@ import WaveformData from 'waveform-data';
 import { useKokoroStore } from '../stores/KokoroStore';
 import { useErrorStore } from '../stores/ErrorStore';
 import { getAudioContext } from '../audioContext';
+import { takeAudio, leaveAudio } from '../services/audioFocus';
 
 const props = defineProps({
   audioKey: {
@@ -355,6 +356,8 @@ const updateProgress = () => {
 const playAudio = async () => {
     const audioUrl = await kokoroStore.getAudio(props.audioKey);
     if(audioUrl && !isPlaying.value){
+        // the element is shared with the other players: the one that was playing stops before this audio is set
+        takeAudio(sound.value, stopAudio);
         sound.value.src = audioUrl;
         try{
             waveform = await loadWaveformData(audioUrl);
@@ -459,6 +462,7 @@ onUnmounted(() => {
   }
   // only this player's listener, `off(type)` also removed the other players' and the widget's
   kokoroStore.channel.off('ChatBotWidget#audioResp', onAudioResp);
+  leaveAudio(sound.value, stopAudio);
   if(fgCanvas.value && props.mode !== "rt"){
       fgCanvas.value.removeEventListener('click', handleClick);
       fgCanvas.value.removeEventListener('touchstart', handleTouch);
