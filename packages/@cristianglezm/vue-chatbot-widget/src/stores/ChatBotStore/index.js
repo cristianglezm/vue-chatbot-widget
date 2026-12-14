@@ -8,6 +8,24 @@ import WorkerManager from '../WorkerManager';
 import { markRaw, toRaw } from 'vue';
 import { useErrorStore } from '../ErrorStore';
 
+/**
+ * What an answer is asked with: the template of the chat and the tools and documents that the model is told about.
+ * @typedef {object} AskOptions
+ * @property {string|null|undefined} [chat_template]
+ * @property {unknown} [tools]
+ * @property {unknown} [documents]
+ */
+
+/**
+ * A message of the chat. `embeddings` are those of the message, when they were computed.
+ * @typedef {object} StoredMessage
+ * @property {number} id
+ * @property {string} role
+ * @property {string} content
+ * @property {{ text: string, status: string }} [reasoning]
+ * @property {number[]} [embeddings]
+ */
+
 let channel = new mitt();
 const wm = new WorkerManager(channel);
 wm.onError('chatbot', (e) => {
@@ -151,6 +169,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             oldModelOptions: null,
             remoteOptions: settings.loadOptions(settings.key(SETTING_REMOTE_OPTIONS), defaultRemoteChatOptions()),
             generationOptions,
+            /** @type {StoredMessage[]} */
             chatHistory: [],
             executor: (content) => { return {textForUser: [content], infoForUser: [], commandsToConfirm: []}; }
         };
@@ -222,6 +241,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
                 });
             }
         },
+        /** @param {AskOptions} options */
         async requestStreamingChat({chat_template = null, tools = null, documents = null}){
             let filteredInfoChat = this.__filterInfo();
             if(this.isLocal){
@@ -260,6 +280,10 @@ export const useChatBotStore = defineStore('ChatBotStore', {
                 });
             }
         },
+        /**
+         * @param {number} id
+         * @param {AskOptions} options
+         */
         async requestRegenerate(id, {chat_template = null, tools = null, documents = null}){
             // what the model gets has no info messages, what the user sees keeps them.
             let filteredChat = this.__filterInfo().filter(conv => conv.id  < id);

@@ -30,11 +30,11 @@
             v-if="pendingShown" role="assistant" :content="pending.content" follow
             :reasoning="pending.thinking || pending.reasoning ? { text: pending.reasoning ?? '', streaming: pending.thinking } : null"
           />
-          <ChatMessage v-if="data.processingMessage && !pendingShown" id="pending-msg" v-scroll-into-view role="assistant">
+          <ChatMessage v-if="chat.processingMessage && !pendingShown" id="pending-msg" v-scroll-into-view role="assistant">
             <TypingIndicator />
           </ChatMessage>
         </div>
-        <ChatInput v-model="data.message" :busy="isBusy" @send="sendMessage()" />
+        <ChatInput v-model="chat.message" :busy="isBusy" @send="sendMessage()" />
       </div>
       <dialog id="ChatBot-dialog-options" v-toggle-dialog="data.openOptions" class="chatbot-Options">
         <div class="inlined">
@@ -257,7 +257,7 @@ import MessageActions from './MessageActions.vue';
 import { vScrollIntoView } from '../directives/scrollIntoView';
 import TypingIndicator from './TypingIndicator.vue';
 import DetailsPanel from './ui/DetailsPanel.vue';
-import { splitReasoning } from '../services/reasoning';
+import { useChatFlow } from '../composables/useChatFlow';
 import ErrorModal from './ErrorModal.vue';
 
 const { position, onMouseDown, onTouchStart, isDragging, setPosition } = useDraggable();
@@ -345,28 +345,25 @@ const data = reactive({
     chatOpened: false,
     openOptions: false,
     expanded: false,
-    processingMessage: false,
     processingAudio: false,
-    computedEmbeddings: false,
-    pendingEmbeddings: 0,
     // what the widget saved over the defaults: a save that is corrupt, or from a version with fewer options, is not a widget that fails
     options: ChatBotStore.settings.loadOptions(ChatBotStore.settings.widgetKey, {
         generateSpeech: false,
         useEmbeddings: true,
         threshold: 0.8,
     }),
-    message: "",
-    pendingMsg: ""
 });
 
-// what is being written, split as it arrives: the thought of a model that thinks apart from its answer, and no tag that is cut in the middle
-const pending = computed(() => splitReasoning(data.pendingMsg, { partial: true }));
-const pendingShown = computed(() => pending.value.content.length > 0 || pending.value.reasoning !== null || pending.value.thinking);
+const {
+    chat, pending, pendingShown, isChatBusy,
+    sendMessage, regenerate, computeEmbeddings, forgetEmbeddings,
+    onUserEmbeddings, onDocumentEmbeddings, onToolEmbeddings, onStream, finish,
+} = useChatFlow({ props, options: data.options, chatBotStore: ChatBotStore, vectorStore, errorStore: ErrorStore });
 const chatHistory = computed(() => {
     return ChatBotStore.getChatHistory;
 });
 const isBusy = computed(() => {
-    return data.processingAudio || data.processingMessage || (data.pendingEmbeddings > 0);
+    return data.processingAudio || isChatBusy.value;
 });
 // What the widget registers is kept so unmounting removes only that: `off(type)` without the handler also removes the
 // ones of the app and of other widgets, and the emitter is the app's.
@@ -390,14 +387,14 @@ const togglePanelLLM = () => {
     const wasLocal = ChatBotStore.isLocal;
     const wasLoaded = ChatBotStore.hasModelLoaded;
     if(wasLocal && wasLoaded){
-        data.computedEmbeddings = false;
+        forgetEmbeddings();
         // reset local model when user changes to remote, asked before the change: a store that is not local ignores it
         ChatBotStore.requestReset();
     }
     ChatBotStore.isLocal = !wasLocal;
     ChatBotStore.saveIsLocal();
     if(!wasLocal && wasLoaded){
-        data.computedEmbeddings = false;
+        forgetEmbeddings();
         // reload local model when user changes to local
         props.emitter.emit("ChatBotWidget#loadChatBotModel");
     }
@@ -486,92 +483,6 @@ const toggleOptions = () => {
     }
     data.openOptions = !data.openOptions;
 };
-// the tools and documents that are close to the embeddings of a message. Embeddings of another size than the stored ones (another
-// model made them) cannot be compared: every tool and document is used, the error is said, and they are computed again at the next send
-const retrieveFor = (embeddings) => {
-    try{
-        return {
-            tools: props.tools ? vectorStore.retrieveTools(embeddings, data.options.threshold) : null,
-            documents: props.documents ? vectorStore.retrieveDocuments(embeddings, data.options.threshold) : null,
-        };
-    }catch(_){
-        ErrorStore.push("The embeddings of the message do not match the ones of the tools and documents (another model made them). Every tool and document is used, and the embeddings will be computed again.");
-        data.computedEmbeddings = false;
-        return {
-            tools: props.tools ? vectorStore.getTools : null,
-            documents: props.documents ? vectorStore.documentsKeys() : null,
-        };
-    }
-};
-const sendMessage = () => {
-    if(!ChatBotStore.isModelLoaded){
-        ErrorStore.push("ChatBot not loaded, please load it by clicking the red dot.");
-        return;
-    }
-    if(data.message.trim().length === 0 || data.processingMessage){
-        return;
-    }
-    if(!data.computedEmbeddings && data.options.useEmbeddings){
-        computeEmbeddings();
-        if(data.pendingEmbeddings > 0){
-            // the message waits in the box until they are computed; with nothing to compute it is sent now
-            return;
-        }
-    }
-    data.processingMessage = true;
-    ChatBotStore.addMessage("user", toRaw(data.message));
-    // with nothing to retrieve from there is nothing to gain from embedding the message
-    if(data.options.useEmbeddings && vectorStore.getLength > 0){
-        ChatBotStore.requestEmbeddings("user", [data.message]);
-    }else{
-        let tools = null;
-        let documents = null;
-        if(props.tools){
-            tools = vectorStore.getTools;
-        }
-        if(props.documents){
-            documents = vectorStore.documentsKeys();
-        }
-        ChatBotStore.requestStreamingChat({
-            chat_template: props.chatTemplate, 
-            tools: tools, 
-            documents: documents
-        });
-    }
-    data.message = "";
-};
-const regenerate = (id) => {
-    if(!ChatBotStore.isModelLoaded){
-        ErrorStore.push("ChatBot not loaded, please load it by clicking the red dot.");
-        return;
-    }
-    if(data.processingMessage){
-        return;
-    }
-    data.processingMessage = true;
-    const getMessageBeforeID = (id) => {
-        let previousMessage = null;
-        for(const m of ChatBotStore.chatHistory){
-            if(id === m.id){
-                return previousMessage;
-            }
-            previousMessage = m;
-        }
-        return previousMessage;
-    };
-    let message = getMessageBeforeID(id);
-    let tools = props.tools ? vectorStore.getTools : null;
-    let documents = props.documents ? vectorStore.documentsKeys() : null;
-    if(data.options.useEmbeddings && message && message.embeddings){
-        ({ tools, documents } = retrieveFor(message.embeddings));
-    }
-    ChatBotStore.requestRegenerate(id, 
-    {
-        chat_template: props.chatTemplate, 
-        tools: tools, 
-        documents: documents
-    });
-};
 const resetChat = () => {
     ChatBotStore.clearMessages();
     if(props.system){
@@ -596,25 +507,6 @@ const playNextAudio = () => {
         let item = queue.value.shift();
         audioPlayer.value.src = item.audio;
         audioPlayer.value.play();
-    }
-};
-const computeEmbeddings = () => {
-    if(data.options.useEmbeddings && !data.computedEmbeddings){
-        data.computedEmbeddings = true;
-        const tools = vectorStore.toolsKeys();
-        const documents = vectorStore.documentsKeys();
-        if(tools.length === 0 && documents.length === 0){
-            // nothing to compute: nothing to ask, nothing to say, and nobody waits
-            return;
-        }
-        if(tools.length){
-            ChatBotStore.requestEmbeddings('tool', tools);
-        }
-        if(documents.length){
-            ChatBotStore.requestEmbeddings('document', documents);
-        }
-        data.pendingEmbeddings = vectorStore.getLength;
-        ChatBotStore.addMessage("info", "I am computing the embeddings, please wait.");
     }
 };
 onMounted(() => {
@@ -677,27 +569,11 @@ onMounted(() => {
         }
         props.emitter.emit(e.eventName, e.event);
     });
-    listen(ChatBotStore.channel, 'ChatBotWidget#userEmbeddings', (e) => {
-        const { tools, documents } = retrieveFor(e.embeddings);
-        ChatBotStore.requestStreamingChat({
-            chat_template: props.chatTemplate, 
-            tools: tools, 
-            documents: documents
-        });
-        let lastMessage = ChatBotStore.getLastMessage();
-        lastMessage.embeddings = e.embeddings;
-    });
-    listen(ChatBotStore.channel, 'ChatBotWidget#documentEmbeddings', (e) => {
-        vectorStore.addDocumentEmbeddings(e.text, e.embeddings);
-        --data.pendingEmbeddings;
-    });
-    listen(ChatBotStore.channel, 'ChatBotWidget#toolEmbeddings', (e) => {
-        vectorStore.addToolEmbeddings(e.text, e.embeddings);
-        --data.pendingEmbeddings;
-    });
+    listen(ChatBotStore.channel, 'ChatBotWidget#userEmbeddings', onUserEmbeddings);
+    listen(ChatBotStore.channel, 'ChatBotWidget#documentEmbeddings', onDocumentEmbeddings);
+    listen(ChatBotStore.channel, 'ChatBotWidget#toolEmbeddings', onToolEmbeddings);
     listen(ChatBotStore.channel, 'ChatBotWidget#done', async () => {
-        data.processingMessage = false;
-        data.pendingMsg = "";
+        finish();
         if(KokoroStore.hasModelLoaded && data.options.generateSpeech && !data.processingAudio){
             data.processingAudio = true;
             let message = ChatBotStore.getLastMessage();
@@ -716,11 +592,7 @@ onMounted(() => {
             }
         }
     });
-    listen(ChatBotStore.channel, 'ChatBotWidget#stream', (e) => {
-        if(data.processingMessage){
-            data.pendingMsg += e;
-        }
-    });
+    listen(ChatBotStore.channel, 'ChatBotWidget#stream', onStream);
     ChatBotStore.executor = props.executor;
     const applyConfig = (config, store) => {
         for(const key in config){
