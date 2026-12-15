@@ -4,9 +4,21 @@ import { TextStreamer } from '@huggingface/transformers';
 import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
-import { ModelService } from '../../services/ModelService';
-import { LLMService } from '../../services/LLMService';
+import { ModelService, type ModelServiceConfig, type ProgressCallback } from '../../services/ModelService';
+import { LLMService, type LLMLibrary, type LocalChatModel } from '../../services/LLMService';
 import { createRemoteClient } from '../../services/remoteClient';
+
+/** The model of the browser: the pipeline of transformers.js, as much of it as the widget uses, and what frees it. */
+type ChatModel = LocalChatModel & { dispose(): unknown };
+
+/** what builds the model: the tests give another one */
+type ModelLoad = ModelServiceConfig<ChatModel>['load'];
+
+// The types of the library are wider than what the widget uses (the union of every task and of every dtype is too big for the compiler
+// to follow), so the boundary is cast once, here, to what the service says it needs.
+const loadPipeline = pipeline as unknown as (
+    task: string, model: string, options: { dtype: string; device: string; progress_callback?: ProgressCallback },
+) => Promise<ChatModel>;
 
 export const CACHE_KEY = 'fe-chatbot-cache';
 export { isGPUAvailable };
@@ -26,7 +38,7 @@ const TASK = "text-generation";
  *      dtype: "q4"
  * };
  */
-export const createChatBot = ({ load = null } = {}) => new ModelService({
+export const createChatBot = ({ load = null }: { load?: ModelLoad | null } = {}) => new ModelService<ChatModel>({
     defaults: {
         host: "huggingface",
         model: "HuggingFaceTB/SmolLM2-135M-Instruct",
@@ -35,10 +47,10 @@ export const createChatBot = ({ load = null } = {}) => new ModelService({
     },
     env,
     cache: () => new ModelCache(CACHE_KEY),
-    load: load ?? ((options, progress_callback) => pipeline(TASK, options.model, {
+    load: load ?? ((options, progress) => loadPipeline(TASK, options.model, {
         dtype: options.dtype,
         device: options.device === "CPU" ? "wasm" : "webgpu",
-        progress_callback
+        progress_callback: progress ?? undefined
     })),
     dispose: (model) => model.dispose()
 });
@@ -52,7 +64,7 @@ export const ChatBot = createChatBot();
  */
 export const llm = new LLMService({
     model: ChatBot,
-    library: { TextStreamer, meanPooling: mean_pooling },
+    library: { TextStreamer, meanPooling: mean_pooling } as unknown as LLMLibrary,
     remoteClient: createRemoteClient
 });
 
@@ -76,7 +88,7 @@ export const llm = new LLMService({
  * @param {String} [options.chat_template=null] - Template string to format the chat. (@huggingface/jinja)
  * @returns {Promise<String>} - response of llm
  */
-export const rStreamingChat = (messages, callback, remoteOptions, options) => llm.rStreamingChat(messages, callback, remoteOptions, options);
+export const rStreamingChat = (...args: Parameters<LLMService['rStreamingChat']>) => llm.rStreamingChat(...args);
 /**
  * @brief Handles streaming chat requests of the model in the browser, with optional tools, documents, and templates.
  * @param {Array<Object>} messages - Chat history or input messages. (with role and content)
@@ -88,7 +100,7 @@ export const rStreamingChat = (messages, callback, remoteOptions, options) => ll
  * @param {Object} [options.generation] - How it generates (`max_tokens`, `temperature`, `top_k`, `top_p`, `repeat_penalty`): greedy and 256 tokens if not given.
  * @returns {Promise<Array<Object>>} - Formatted response containing role-based text content.
  */
-export const streamingChat = (messages, callback, options) => llm.streamingChat(messages, callback, options);
+export const streamingChat = (...args: Parameters<LLMService['streamingChat']>) => llm.streamingChat(...args);
 /**
  * @brief Handles server side chat requests with optional tools, documents, and templates.
  * @param {Array<Object>} messages
@@ -96,20 +108,20 @@ export const streamingChat = (messages, callback, options) => llm.streamingChat(
  * @param {Object} [options] - Additional options (`tools`, `documents`, `chat_template`, as in `rStreamingChat`).
  * @returns {Promise<String>} - response of llm
  */
-export const rChat = (messages, remoteOptions, options) => llm.rChat(messages, remoteOptions, options);
+export const rChat = (...args: Parameters<LLMService['rChat']>) => llm.rChat(...args);
 /**
  * @brief Handles regular (non-streaming) chat requests of the model in the browser, with optional tools, documents, and templates.
  * @param {Array<Object>} messages - Chat history or input messages. (with role and content)
  * @param {Object} [options] - Additional options (`tools`, `documents`, `chat_template` and `generation`, as in `streamingChat`).
  * @returns {Promise<Array<Object>>} - Formatted response containing role-based text content.
  */
-export const chat = (messages, options) => llm.chat(messages, options);
+export const chat = (...args: Parameters<LLMService['chat']>) => llm.chat(...args);
 /**
  * @brief Extracts sentence embeddings from input text.
  * @param {String} text - text to convert to embeddings
  * @returns {Promise<Array<Number>>}
  */
-export const getEmbeddings = (text) => llm.embeddings(text);
+export const getEmbeddings = (...args: Parameters<LLMService['embeddings']>) => llm.embeddings(...args);
 /**
  * @brief Extracts sentence embeddings from input text, from a server.
  * @param {String} text - text to convert to embeddings
@@ -119,4 +131,4 @@ export const getEmbeddings = (text) => llm.embeddings(text);
  * @param {String} remoteOptions.model - model to use if supported.
  * @returns {Promise<Array<Number>>}
  */
-export const getREmbeddings = (text, remoteOptions) => llm.rEmbeddings(text, remoteOptions);
+export const getREmbeddings = (...args: Parameters<LLMService['rEmbeddings']>) => llm.rEmbeddings(...args);

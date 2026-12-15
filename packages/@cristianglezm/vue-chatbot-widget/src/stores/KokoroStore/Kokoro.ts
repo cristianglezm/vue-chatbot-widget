@@ -2,10 +2,20 @@ import { env } from '@huggingface/transformers';
 import { createRemoteClient } from '../../services/remoteClient';
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { ModelCache, isGPUAvailable } from '../AIUtils';
-import { ModelService } from '../../services/ModelService';
-import { TTSService } from '../../services/TTSService';
+import { ModelService, type ModelServiceConfig, type ProgressCallback } from '../../services/ModelService';
+import { TTSService, type LocalSpeechModel, type TTSLibrary } from '../../services/TTSService';
+import type { SpeechModelOptions } from '../../protocol/types';
 
 // @todo replace with 'fe-kokoro-cache' when able to use custom cache.
+/** what builds the model: the tests give another one */
+type ModelLoad = ModelServiceConfig<LocalSpeechModel, SpeechModelOptions>['load'];
+
+// The library types its dtypes as the ones of the model that it was written for, and the options of the widget are strings: the boundary
+// is cast once, here, to what the service says it needs. It is called on the class, as it always was.
+const KokoroLoader = KokoroTTS as unknown as {
+    from_pretrained(model: string, options: { dtype: string; device: string; progress_callback?: ProgressCallback }): Promise<LocalSpeechModel>;
+};
+
 export const CACHE_KEY = 'transformers-cache';
 export const VOICES_CACHE_KEY = 'kokoro-voices';
 export { isGPUAvailable };
@@ -24,7 +34,7 @@ export { isGPUAvailable };
  *      voice: "af_bella"
  * };
  */
-export const createKokoro = ({ load = null } = {}) => new ModelService({
+export const createKokoro = ({ load = null }: { load?: ModelLoad | null } = {}) => new ModelService<LocalSpeechModel, SpeechModelOptions>({
     defaults: {
         host: "huggingface",
         model: "onnx-community/Kokoro-82M-v1.0-ONNX",
@@ -34,10 +44,10 @@ export const createKokoro = ({ load = null } = {}) => new ModelService({
     },
     env,
     cache: () => new ModelCache(CACHE_KEY),
-    load: load ?? ((options, progress_callback) => KokoroTTS.from_pretrained(options.model, {
+    load: load ?? ((options, progress) => KokoroLoader.from_pretrained(options.model, {
         dtype: options.dtype,
         device: options.device === "CPU" ? "wasm" : "webgpu",
-        progress_callback
+        progress_callback: progress ?? undefined
     }))
     // kokoro-js gives no way to free its model: a reset only forgets it
 });
@@ -51,7 +61,7 @@ export const Kokoro = createKokoro();
  */
 export const speech = new TTSService({
     model: Kokoro,
-    library: { TextSplitterStream },
+    library: { TextSplitterStream } as unknown as TTSLibrary,
     remoteClient: createRemoteClient
 });
 
@@ -60,12 +70,12 @@ export const speech = new TTSService({
  * @param {string} text - The text to be converted to speech.
  * @returns {Promise<Object>} - The generated audio.
  */
-export const audioGen = (text) => speech.generate(text);
+export const audioGen = (...args: Parameters<TTSService['generate']>) => speech.generate(...args);
 /**
  * @brief Streams audio for a text, sentence by sentence.
  * @param {Function} callback - Is given the splitter to push the text to and the stream of audio that comes out of it; it is awaited.
  */
-export const streamingAudioGen = (callback) => speech.stream(callback);
+export const streamingAudioGen = (...args: Parameters<TTSService['stream']>) => speech.stream(...args);
 /**
  * @brief Generates audio from text with a server (llama.cpp, Kokoro-FastAPI, OpenAI, ...).
  * @param {string} text - The text to be converted to speech.
@@ -76,4 +86,4 @@ export const streamingAudioGen = (callback) => speech.stream(callback);
  * @param {String} remoteOptions.voice - voice to use.
  * @returns {Promise<Blob>} - The generated audio.
  */
-export const rAudioGen = (text, remoteOptions) => speech.rGenerate(text, remoteOptions);
+export const rAudioGen = (...args: Parameters<TTSService['rGenerate']>) => speech.rGenerate(...args);
