@@ -21,7 +21,7 @@
               />
               <MessageActions
                 v-show="message.role === 'assistant' && hoveredId === message.id"
-                :content="message.content" :audio-player="audioPlayer" :processing-audio="data.processingAudio" :busy="isBusy"
+                :content="message.content" :audio-player="audioPlayer" :processing-audio="processingAudio" :busy="isBusy"
                 @request-audio="requestAudio" @regenerate="regenerate(message.id)"
               />
             </div>
@@ -239,6 +239,7 @@ import { reactive, ref, computed, toRaw, onMounted, onBeforeUnmount, onUnmounted
 import mitt from 'mitt';
 import { useChatBotStore } from '../stores/ChatBotStore';
 import { useKokoroStore } from '../stores/KokoroStore';
+import { useAudioQueue } from '../composables/useAudioQueue';
 import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
 import { useDraggable } from '../composables/useDraggable';
@@ -340,12 +341,10 @@ let observer;
 const audioPlayer = ref(null);
 // the message that the pointer is over, for the buttons that show on an answer
 const hoveredId = ref(null);
-let queue = ref([]);
 const data = reactive({
     chatOpened: false,
     openOptions: false,
     expanded: false,
-    processingAudio: false,
     // what the widget saved over the defaults: a save that is corrupt, or from a version with fewer options, is not a widget that fails
     options: ChatBotStore.settings.loadOptions(ChatBotStore.settings.widgetKey, {
         generateSpeech: false,
@@ -359,11 +358,15 @@ const {
     sendMessage, regenerate, computeEmbeddings, forgetEmbeddings,
     onUserEmbeddings, onDocumentEmbeddings, onToolEmbeddings, onStream, finish,
 } = useChatFlow({ props, options: data.options, chatBotStore: ChatBotStore, vectorStore, errorStore: ErrorStore });
+const {
+    processing: processingAudio, requestAudio, onResponse: onAudioResponse, onChunk: onAudioChunk, onChunkDone: onAudioChunkDone,
+    speakAnswer, attach: attachAudioPlayer, detach: detachAudioPlayer,
+} = useAudioQueue({ player: () => audioPlayer.value, options: data.options, kokoroStore: KokoroStore, chatBotStore: ChatBotStore, errorStore: ErrorStore });
 const chatHistory = computed(() => {
     return ChatBotStore.getChatHistory;
 });
 const isBusy = computed(() => {
-    return data.processingAudio || isChatBusy.value;
+    return processingAudio.value || isChatBusy.value;
 });
 // What the widget registers is kept so unmounting removes only that: `off(type)` without the handler also removes the
 // ones of the app and of other widgets, and the emitter is the app's.
@@ -490,28 +493,8 @@ const resetChat = () => {
     }
     ChatBotStore.addMessage("assistant", props.greetings);
 };
-const requestAudio = async (text) => {
-    if(!KokoroStore.hasModelLoaded){
-        ErrorStore.push("The Speech generation model is not loaded, please load it first.");
-        return;
-    }
-    if(data.processingAudio){
-        // one at a time, the play buttons are disabled meanwhile
-        return;
-    }
-    data.processingAudio = true;
-    KokoroStore.requestAudioGen(text);
-}
-const playNextAudio = () => {
-    if(queue.value.length){
-        let item = queue.value.shift();
-        audioPlayer.value.src = item.audio;
-        audioPlayer.value.play();
-    }
-};
 onMounted(() => {
-    // once for the life of the widget: it moves the queue of chunks, and does nothing when the queue is empty
-    audioPlayer.value.addEventListener('ended', playNextAudio);
+    attachAudioPlayer();
     if(props.tools){
         vectorStore.mapTools(props.tools);
     }
@@ -540,26 +523,9 @@ onMounted(() => {
             });
         }, 2000);
     });
-    listen(KokoroStore.channel, 'ChatBotWidget#audioResp', (_) => {
-        data.processingAudio = false;
-    });
-    listen(KokoroStore.channel, 'ChatBotWidget#AudioChunkDone', (_) => {
-        // the chunks that still wait keep playing, `ended` moves the queue until it is empty
-        data.processingAudio = false;
-    });
-    listen(KokoroStore.channel, 'ChatBotWidget#AudioChunk', (e) => {
-        data.processingAudio = true;
-        // not paused is playing from the moment play() is called, the time does not move until it starts
-        if(!audioPlayer.value.paused){
-            queue.value.push({
-                text: e.text,
-                audio: e.audio
-            });
-        }else{
-            audioPlayer.value.src = e.audio;
-            audioPlayer.value.play();
-        }
-    });
+    listen(KokoroStore.channel, 'ChatBotWidget#audioResp', onAudioResponse);
+    listen(KokoroStore.channel, 'ChatBotWidget#AudioChunkDone', onAudioChunkDone);
+    listen(KokoroStore.channel, 'ChatBotWidget#AudioChunk', onAudioChunk);
     listen(KokoroStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
         props.emitter.emit(e.eventName, e.event);
     });
@@ -574,23 +540,7 @@ onMounted(() => {
     listen(ChatBotStore.channel, 'ChatBotWidget#toolEmbeddings', onToolEmbeddings);
     listen(ChatBotStore.channel, 'ChatBotWidget#done', async () => {
         finish();
-        if(KokoroStore.hasModelLoaded && data.options.generateSpeech && !data.processingAudio){
-            data.processingAudio = true;
-            let message = ChatBotStore.getLastMessage();
-            let audio = await KokoroStore.getAudio(message.content);
-            // make audio for message.role 'assistant' and 'info'
-            if(message.role !== 'user'){
-                if(audio){
-                    // emit event so AudioPlayer component can play it.
-                    KokoroStore.channel.emit('ChatBotWidget#audioResp', { audio: audio, text: message.content });
-                    data.processingAudio = false;
-                }else{
-                    KokoroStore.requestStreamingAudioGen(message.content);
-                }
-            }else{
-                data.processingAudio = false;
-            }
-        }
+        await speakAnswer();
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#stream', onStream);
     ChatBotStore.executor = props.executor;
@@ -652,7 +602,7 @@ onMounted(() => {
 });
 
 onBeforeUnmount(() => {
-    audioPlayer.value?.removeEventListener('ended', playNextAudio);
+    detachAudioPlayer();
 });
 
 onUnmounted(() => {
