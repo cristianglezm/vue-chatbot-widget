@@ -234,12 +234,13 @@
  *     :executor="customExecutor"
  * />
  */
-import { reactive, ref, computed, toRaw, onMounted, onBeforeUnmount, onUnmounted, nextTick } from 'vue';
+import { reactive, ref, computed, toRaw, onMounted, onBeforeUnmount, onUnmounted } from 'vue';
 import mitt from 'mitt';
 import { useChatBotStore } from '../stores/ChatBotStore';
 import { useKokoroStore } from '../stores/KokoroStore';
 import { useAudioQueue } from '../composables/useAudioQueue';
 import { useListeners } from '../composables/useListeners';
+import { useRestartOnShow } from '../composables/useRestartOnShow';
 import { useModelLifecycle } from '../composables/useModelLifecycle';
 import { applyWidgetConfig } from '../services/widgetConfig';
 import { useErrorStore } from '../stores/ErrorStore';
@@ -322,8 +323,6 @@ const chatBox = ref(null);
 const {
     position, onMouseDown, onTouchStart, isDragging, chatOpened, expanded, resetPosition, toggleChat: toggleMessageWindow, fullScreen: FullScreenMode,
 } = useWidgetPlacement(chatBox);
-let parentElementDisplay = ref(null);
-let observer;
 const audioPlayer = ref(null);
 const optionsDialog = ref(null);
 // the message that the pointer is over, for the buttons that show on an answer
@@ -380,6 +379,8 @@ const resetChat = () => {
     }
     ChatBotStore.addMessage("assistant", props.greetings);
 };
+// a new conversation when the widget is mounted and when the element that holds it is shown again
+const { watch: watchParent, stop: stopWatchingParent } = useRestartOnShow({ element: chatBox, restart: resetChat, place: resetPosition, later });
 onMounted(() => {
     attachAudioPlayer();
     if(props.tools){
@@ -416,28 +417,7 @@ onMounted(() => {
     if(props.config){
         applyWidgetConfig(props.config, data.options, ChatBotStore, KokoroStore);
     }
-    later(() => {
-        resetChat();
-        nextTick(() => {
-            resetPosition();
-        });
-    }, 50);
-    const parentElement = chatBox.value.parentElement;
-    parentElementDisplay.value = getComputedStyle(parentElement).display;
-    observer = new MutationObserver(() => {
-        const wasHidden = parentElementDisplay.value === 'none';
-        parentElementDisplay.value = getComputedStyle(parentElement).display;
-        // it starts again when the parent is shown after being hidden, any other change of its style is not that
-        if (wasHidden && parentElementDisplay.value !== 'none') {
-            later(() => {
-                resetChat();
-                nextTick(() => {
-                    resetPosition();
-                });
-            }, 50);
-        }
-    });
-    observer.observe(parentElement, { attributes: true, attributeFilter: ['style'] });
+    watchParent();
 });
 
 onBeforeUnmount(() => {
@@ -446,9 +426,7 @@ onBeforeUnmount(() => {
 
 onUnmounted(() => {
     dispose();
-    if(observer){
-        observer.disconnect();
-    }
+    stopWatchingParent();
 });
   /*!
    * @license SIL Open Font License 1.1 - Copyright (c) 2023, GitHub
