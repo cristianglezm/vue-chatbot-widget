@@ -240,6 +240,7 @@ import { useChatBotStore } from '../stores/ChatBotStore';
 import { useKokoroStore } from '../stores/KokoroStore';
 import { useAudioQueue } from '../composables/useAudioQueue';
 import { useListeners } from '../composables/useListeners';
+import { useModelLifecycle } from '../composables/useModelLifecycle';
 import { applyWidgetConfig } from '../services/widgetConfig';
 import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
@@ -354,55 +355,12 @@ const isBusy = computed(() => {
 });
 // what the widget registers is taken away when it is unmounted, and nothing else (the emitter is the app's)
 const { listen, later, dispose } = useListeners();
+const { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenForLoads } = useModelLifecycle({
+    emitter: props.emitter, chatBotStore: ChatBotStore, kokoroStore: KokoroStore, options: data.options, computeEmbeddings, forgetEmbeddings, listen, later,
+});
 const onChange = () => {
     ChatBotStore.settings.save(ChatBotStore.settings.widgetKey, toRaw(data.options));
 }
-const togglePanelLLM = () => {
-    const wasLocal = ChatBotStore.isLocal;
-    const wasLoaded = ChatBotStore.hasModelLoaded;
-    if(wasLocal && wasLoaded){
-        forgetEmbeddings();
-        // reset local model when user changes to remote, asked before the change: a store that is not local ignores it
-        ChatBotStore.requestReset();
-    }
-    ChatBotStore.isLocal = !wasLocal;
-    ChatBotStore.saveIsLocal();
-    if(!wasLocal && wasLoaded){
-        forgetEmbeddings();
-        // reload local model when user changes to local
-        props.emitter.emit("ChatBotWidget#loadChatBotModel");
-    }
-};
-const togglePanelKokoro = () => {
-    const wasLocal = KokoroStore.isLocal;
-    const wasLoaded = KokoroStore.hasModelLoaded;
-    if(wasLocal && wasLoaded){
-        // reset local model when user changes to remote, asked before the change: a store that is not local ignores it
-        KokoroStore.requestReset();
-    }
-    KokoroStore.isLocal = !wasLocal;
-    KokoroStore.saveIsLocal();
-    if(!wasLocal && wasLoaded){
-        // reload local model when user changes to local
-        props.emitter.emit("ChatBotWidget#loadKokoroModel");
-    }
-};
-const isChatBotOnline = computed(() => {
-    return ChatBotStore.hasModelLoaded;
-});
-const loadChatBot = () => {
-    if(ChatBotStore.isLocal){
-        if(!ChatBotStore.hasModelLoaded){
-            props.emitter.emit("ChatBotWidget#loadChatBotModel");
-        }
-    }else{
-        ChatBotStore.requestModelLoad();
-        computeEmbeddings();
-    }
-    if(!KokoroStore.hasModelLoaded && data.options.generateSpeech){
-        KokoroStore.requestModelLoad();
-    }
-};
 const toggleOptions = () => {
     if(!props.editable){
         return;
@@ -430,28 +388,7 @@ onMounted(() => {
     if(props.documents){
         vectorStore.mapDocuments(props.documents);
     }
-    listen(props.emitter, 'ChatBotWidget#loadChatBotModel', (e) => {
-        later(() => {
-            props.emitter.emit('ChatBotWidget#requestMultiProgressBar', {
-                status: "setup",
-                title: "downloading or loading chatbot model",
-                onLoad: async () => {
-                    ChatBotStore.requestModelLoad(e?.force === true);
-                }
-            });
-        }, 2000);
-    });
-    listen(props.emitter, 'ChatBotWidget#loadKokoroModel', (e) => {
-        later(() => {
-            props.emitter.emit('ChatBotWidget#requestMultiProgressBar', {
-                status: "setup",
-                title: "downloading or loading Kokoro model",
-                onLoad: async () => {
-                    KokoroStore.requestModelLoad(e?.force === true);
-                }
-            });
-        }, 2000);
-    });
+    listenForLoads();
     listen(KokoroStore.channel, 'ChatBotWidget#audioResp', onAudioResponse);
     listen(KokoroStore.channel, 'ChatBotWidget#AudioChunkDone', onAudioChunkDone);
     listen(KokoroStore.channel, 'ChatBotWidget#AudioChunk', onAudioChunk);
