@@ -239,6 +239,7 @@ import mitt from 'mitt';
 import { useChatBotStore } from '../stores/ChatBotStore';
 import { useKokoroStore } from '../stores/KokoroStore';
 import { useAudioQueue } from '../composables/useAudioQueue';
+import { useListeners } from '../composables/useListeners';
 import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
 import { useDraggable } from '../composables/useDraggable';
@@ -350,21 +351,8 @@ const chatHistory = computed(() => {
 const isBusy = computed(() => {
     return processingAudio.value || isChatBusy.value;
 });
-// What the widget registers is kept so unmounting removes only that: `off(type)` without the handler also removes the
-// ones of the app and of other widgets, and the emitter is the app's.
-const registered = [];
-const listen = (channel, event, handler) => {
-    channel.on(event, handler);
-    registered.push([channel, event, handler]);
-};
-const timers = new Set();
-const later = (fn, ms) => {
-    const id = setTimeout(() => {
-        timers.delete(id);
-        fn();
-    }, ms);
-    timers.add(id);
-};
+// what the widget registers is taken away when it is unmounted, and nothing else (the emitter is the app's)
+const { listen, later, dispose } = useListeners();
 const onChange = () => {
     ChatBotStore.settings.save(ChatBotStore.settings.widgetKey, toRaw(data.options));
 }
@@ -594,9 +582,7 @@ onBeforeUnmount(() => {
 });
 
 onUnmounted(() => {
-    registered.forEach(([channel, event, handler]) => channel.off(event, handler));
-    timers.forEach((id) => clearTimeout(id));
-    timers.clear();
+    dispose();
     if(observer){
         observer.disconnect();
     }
