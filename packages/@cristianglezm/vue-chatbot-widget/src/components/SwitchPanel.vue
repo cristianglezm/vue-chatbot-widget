@@ -65,17 +65,14 @@
     const props = defineProps({
         mode:{
             type: Boolean,
-            required: true,
             default: true
         },
         left:{
             type: String,
-            required: true,
             default: 'Left Placeholder'
         },
         right:{
             type: String,
-            required: true,
             default: 'Right Placeholder'
         }
     });

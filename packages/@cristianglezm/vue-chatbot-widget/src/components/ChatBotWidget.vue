@@ -532,6 +532,8 @@ onUnmounted(() => {
     }
     /* the widths of the rows of the fields in the options of the widget */
     .widget-options{
+        /* the dialog centres what it holds: a row of options whose control is as wide as its text would be centred as a whole */
+        text-align: start;
         --cw-field-label-width: 10.3rem;
         --cw-field-label-width-narrow: 10.6rem;
         --cw-field-label-width-tiny: 10.6rem;

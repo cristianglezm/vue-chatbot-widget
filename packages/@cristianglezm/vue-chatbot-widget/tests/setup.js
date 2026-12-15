@@ -8,7 +8,13 @@ import { afterEach, beforeEach, vi } from 'vitest';
 // written with console.warn goes on to the console as it was.
 let vueWarnings = [];
 let warn;
+let canvas;
 beforeEach(() => {
+    // jsdom has no canvas: without this it writes "Not implemented: HTMLCanvasElement's getContext()" to the log for every call, and
+    // a component that draws (the audio player of each message) is mounted in hundreds of tests. What the components do with `null`
+    // is what they did with the `undefined` that jsdom gave; a test that needs a context gives its own (AudioPlayer.test.js).
+    // (some files run without a DOM)
+    canvas = typeof HTMLCanvasElement === 'undefined' ? null : vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
     localStorage.clear();
     sessionStorage.clear();
     vueWarnings = [];
@@ -28,6 +34,7 @@ afterEach(() => {
     document.body.innerHTML = '';
     // a test can have restored the mocks already (restoreAllMocks): restoring twice is harmless
     warn.mockRestore();
+    canvas?.mockRestore();
     if(vueWarnings.length){
         const warnings = vueWarnings;
         vueWarnings = [];
