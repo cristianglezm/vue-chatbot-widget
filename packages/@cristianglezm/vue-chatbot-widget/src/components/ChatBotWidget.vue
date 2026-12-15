@@ -240,6 +240,7 @@ import { useChatBotStore } from '../stores/ChatBotStore';
 import { useKokoroStore } from '../stores/KokoroStore';
 import { useAudioQueue } from '../composables/useAudioQueue';
 import { useListeners } from '../composables/useListeners';
+import { applyWidgetConfig } from '../services/widgetConfig';
 import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
 import { useWidgetPlacement } from '../composables/useWidgetPlacement';
@@ -472,38 +473,11 @@ onMounted(() => {
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#stream', onStream);
     ChatBotStore.executor = props.executor;
-    const applyConfig = (config, store) => {
-        for(const key in config){
-            if(Object.prototype.hasOwnProperty.call(config, key) && 
-                config[key] !== undefined){
-                if(typeof config[key] === 'object' && 
-                    !Array.isArray(config[key])){
-                        if(store[key] !== undefined){
-                            applyConfig(config[key], store[key]);
-                        }
-                }else{
-                    if(store[key] !== undefined){
-                        store[key] = config[key];
-                    }
-                }
-            }
-        }
-    };
     if(!props.editable && props.config === null){
         throw Error("props.config is null, if props.editable is false, you need to provide a valid props.config");
     }
     if(props.config){
-        if(props.config.generateSpeech !== undefined){
-            data.options.generateSpeech = props.config.generateSpeech;
-        }
-        if(props.config.threshold !== undefined){
-            data.options.threshold = props.config.threshold;
-        }
-        if(props.config.useEmbeddings !== undefined){
-            data.options.useEmbeddings = props.config.useEmbeddings;
-        }
-        applyConfig(props.config.llm, ChatBotStore);
-        applyConfig(props.config.tts, KokoroStore);
+        applyWidgetConfig(props.config, data.options, ChatBotStore, KokoroStore);
     }
     later(() => {
         resetChat();
