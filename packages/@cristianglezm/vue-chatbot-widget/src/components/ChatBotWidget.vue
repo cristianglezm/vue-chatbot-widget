@@ -2,16 +2,16 @@
   <div
     id="chatbot-grabbable"
     ref="chatBox" class="chatbot-widget-core" 
-    :class="{'chatbot-widget-expanded': data.expanded, 'chatbot-widget-unexpanded': !data.expanded, 'chatbot-widget-chat-opened': data.chatOpened, 'chatbot-widget-chat-closed': !data.chatOpened }"
+    :class="{'chatbot-widget-expanded': expanded, 'chatbot-widget-unexpanded': !expanded, 'chatbot-widget-chat-opened': chatOpened, 'chatbot-widget-chat-closed': !chatOpened }"
     :style="{ left: `${position.x}px`, top: `${position.y}px` }"
   >
     <div class="fill-content">
       <WidgetToolbar
-        :editable="props.editable" :expanded="data.expanded" :chat-opened="data.chatOpened" :dragging="isDragging" :online="isChatBotOnline"
+        :editable="props.editable" :expanded="expanded" :chat-opened="chatOpened" :dragging="isDragging" :online="isChatBotOnline"
         @toggle-options="toggleOptions()" @fullscreen="FullScreenMode" @grab-mouse="onMouseDown" @grab-touch="onTouchStart"
         @load-model="loadChatBot()" @toggle-chat="toggleMessageWindow()"
       />
-      <div v-if="data.chatOpened" class="chat-box">
+      <div v-if="chatOpened" class="chat-box">
         <div class="chat-messages">
           <div v-for="message in chatHistory" :key="message.id" class="fill-content">
             <div v-if="message.role !== 'system'" @mouseover="hoveredId = message.id" @mouseleave="hoveredId = null">
@@ -242,7 +242,7 @@ import { useAudioQueue } from '../composables/useAudioQueue';
 import { useListeners } from '../composables/useListeners';
 import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
-import { useDraggable } from '../composables/useDraggable';
+import { useWidgetPlacement } from '../composables/useWidgetPlacement';
 import SwitchPanel from './SwitchPanel.vue';
 import ChatBotModelOptions from './ChatBotModelOptions.vue';
 import KokoroModelOptions from './KokoroModelOptions.vue';
@@ -262,7 +262,6 @@ import ModalDialog from './ui/ModalDialog.vue';
 import { useChatFlow } from '../composables/useChatFlow';
 import ErrorModal from './ErrorModal.vue';
 
-const { position, onMouseDown, onTouchStart, isDragging, setPosition } = useDraggable();
 const ErrorStore = useErrorStore();
 const ChatBotStore = useChatBotStore();
 const KokoroStore = useKokoroStore();
@@ -318,6 +317,9 @@ const props = defineProps({
     }
 });
 const chatBox = ref(null);
+const {
+    position, onMouseDown, onTouchStart, isDragging, chatOpened, expanded, resetPosition, toggleChat: toggleMessageWindow, fullScreen: FullScreenMode,
+} = useWidgetPlacement(chatBox);
 let parentElementDisplay = ref(null);
 let observer;
 const audioPlayer = ref(null);
@@ -325,9 +327,7 @@ const optionsDialog = ref(null);
 // the message that the pointer is over, for the buttons that show on an answer
 const hoveredId = ref(null);
 const data = reactive({
-    chatOpened: false,
     openOptions: false,
-    expanded: false,
     // what the widget saved over the defaults: a save that is corrupt, or from a version with fewer options, is not a widget that fails
     options: ChatBotStore.settings.loadOptions(ChatBotStore.settings.widgetKey, {
         generateSpeech: false,
@@ -400,54 +400,6 @@ const loadChatBot = () => {
     }
     if(!KokoroStore.hasModelLoaded && data.options.generateSpeech){
         KokoroStore.requestModelLoad();
-    }
-};
-/**
- * @brief moves the widget up/left, only as much as needed, so it does not end outside of the window.
- * It starts in the bottom right corner, the chat grows down and right from there.
- */
-const keepInViewport = () => {
-    if(!chatBox.value){
-        return;
-    }
-    const rect = chatBox.value.getBoundingClientRect();
-    const x = Math.max(0, Math.min(position.value.x, window.innerWidth - rect.width - 20));
-    const y = Math.max(0, Math.min(position.value.y, window.innerHeight - rect.height - 20));
-    if(x !== position.value.x || y !== position.value.y){
-        setPosition({ x, y });
-    }
-};
-const toggleMessageWindow = () => {
-    data.chatOpened = !data.chatOpened;
-    data.expanded = false;
-    // the size is known after the render
-    nextTick(keepInViewport);
-};
-const resetPosition = () => {
-    const pos = { x: 0, y: 0 };
-    if(chatBox.value){
-        let rect = chatBox.value.getBoundingClientRect();
-        pos.x = window.innerWidth - rect.width - 20;
-        pos.y = window.innerHeight - rect.height - 20;
-        setPosition(pos);
-    }
-}
-const FullScreenMode = (expanded) => {
-    if(expanded){
-        data.expanded = true;
-        data.chatOpened = true;
-        const pos = { 
-            x: 20,
-            y: 20
-        };
-        setPosition(pos);
-    }else{
-        data.expanded = false;
-        data.chatOpened = false;
-        // we use nextTick as resetPosition would get the old width and height values.
-        nextTick(() => {
-            resetPosition();
-        });
     }
 };
 const toggleOptions = () => {
