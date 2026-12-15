@@ -10,7 +10,7 @@ export class OptionsController {
 
   async expectOpen() { await expect(this.dialog).toBeVisible(); }
   async expectClosed() { await expect(this.dialog).not.toBeVisible(); }
-  async close() { await this.dialog.locator('.close').click(); }
+  async close() { await this.dialog.getByRole('button', { name: 'Close' }).click(); }
 
   get generateSpeech() { return this.dialog.locator('#generateSpeech'); }
 

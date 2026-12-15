@@ -5,7 +5,7 @@ import { FakeWorker } from './FakeWorker';
 
 // the small ui components are the markup of the options: a test that mounts the widget with shallowMount renders them (and the row
 // that they are in), and the panels and modals stay stubs
-export const UI_STUBS = { CheckboxField: false, DetailsPanel: false, FieldRow: false, ChatInput: false, TypingIndicator: false, SafeButton: false, ChatMessage: false, MessageActions: false, ReasoningBlock: false, AudioPlayer: false, WidgetToolbar: false };
+export const UI_STUBS = { CheckboxField: false, DetailsPanel: false, ModalDialog: false, FieldRow: false, ChatInput: false, TypingIndicator: false, SafeButton: false, ChatMessage: false, MessageActions: false, ReasoningBlock: false, AudioPlayer: false, WidgetToolbar: false };
 
 export const OPTIONS_KEY = 'chatbotWidget#Options';
 
@@ -37,7 +37,7 @@ export const useWidgetHarness = () => {
         // jsdom has none of these
         Element.prototype.scrollIntoView = vi.fn();
         HTMLDialogElement.prototype.showModal = vi.fn(function(){ this.setAttribute('open', ''); });
-        HTMLDialogElement.prototype.close = vi.fn(function(){ this.removeAttribute('open'); });
+        HTMLDialogElement.prototype.close = vi.fn(function(){ this.removeAttribute('open'); this.dispatchEvent(new Event('close')); });
         HTMLMediaElement.prototype.play = vi.fn(async () => {});
         HTMLMediaElement.prototype.pause = vi.fn();
     });

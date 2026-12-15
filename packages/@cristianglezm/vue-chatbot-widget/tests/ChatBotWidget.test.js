@@ -58,7 +58,7 @@ describe('ChatBotWidget', () => {
         // jsdom has none of these
         Element.prototype.scrollIntoView = vi.fn();
         HTMLDialogElement.prototype.showModal = vi.fn(function(){ this.setAttribute('open', ''); });
-        HTMLDialogElement.prototype.close = vi.fn(function(){ this.removeAttribute('open'); });
+        HTMLDialogElement.prototype.close = vi.fn(function(){ this.removeAttribute('open'); this.dispatchEvent(new Event('close')); });
     });
 
     beforeEach(() => {
@@ -113,6 +113,30 @@ describe('ChatBotWidget', () => {
             expect(wrapper.find('dialog').element.open).toBe(true);
             await wrapper.find('.gear-button').trigger('click');
             expect(wrapper.find('dialog').element.open).toBe(false);
+        });
+
+        // Esc closes the dialog by itself and the browser says `close`: the widget has to know, or the next click on the gear closes what is closed
+        it('the gear opens the options again after Esc closed them', async () => {
+            const wrapper = await mountWidget();
+            await wrapper.find('.gear-button').trigger('click');
+            const dialog = wrapper.find('dialog').element;
+            expect(dialog.open).toBe(true);
+            dialog.removeAttribute('open');
+            dialog.dispatchEvent(new Event('close'));
+            await wrapper.vm.$nextTick();
+            await wrapper.find('.gear-button').trigger('click');
+            expect(dialog.open).toBe(true);
+        });
+
+        it('the options have a heading and a × that closes them, and the gear opens them again', async () => {
+            const wrapper = await mountWidget();
+            await wrapper.find('.gear-button').trigger('click');
+            const dialog = wrapper.find('dialog');
+            expect(dialog.find('h2').text()).toBe('Options');
+            await dialog.find('.cw-modal-close').trigger('click');
+            expect(dialog.element.open).toBe(false);
+            await wrapper.find('.gear-button').trigger('click');
+            expect(dialog.element.open).toBe(true);
         });
 
         it('with editable false the gear does nothing, and a config is required', async () => {

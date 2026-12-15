@@ -36,11 +36,10 @@
         </div>
         <ChatInput v-model="chat.message" :busy="isBusy" @send="sendMessage()" />
       </div>
-      <dialog id="ChatBot-dialog-options" v-toggle-dialog="data.openOptions" class="chatbot-Options">
-        <div class="inlined">
-          <h2>Options</h2>
-          <span class="close" @click="toggleOptions()">&times;</span>
-        </div>
+      <ModalDialog
+        id="ChatBot-dialog-options" ref="optionsDialog" title="Options" closable size="fit"
+        @dismiss="optionsDialog.close()" @close="data.openOptions = false"
+      >
         <div class="widget-options">
           <CheckboxField
             v-model="data.options.generateSpeech" class="option-box" input-id="generateSpeech" label="Generate Speech: "
@@ -71,7 +70,7 @@
             </SwitchPanel>
           </DetailsPanel>
         </div>
-      </dialog>
+      </ModalDialog>
     </div>
     <ConfirmModal :id="'chatbot-confirm-modal'" :channel="ChatBotStore.channel" :on="'ChatBotWidget#ConfirmModal'" />
     <MultiProgressNodal :id="'chatbot-multiProgressBar'" :channel="props.emitter" :on="'ChatBotWidget#requestMultiProgressBar'" />
@@ -258,6 +257,7 @@ import MessageActions from './MessageActions.vue';
 import { vScrollIntoView } from '../directives/scrollIntoView';
 import TypingIndicator from './TypingIndicator.vue';
 import DetailsPanel from './ui/DetailsPanel.vue';
+import ModalDialog from './ui/ModalDialog.vue';
 import { useChatFlow } from '../composables/useChatFlow';
 import ErrorModal from './ErrorModal.vue';
 
@@ -266,25 +266,6 @@ const ErrorStore = useErrorStore();
 const ChatBotStore = useChatBotStore();
 const KokoroStore = useKokoroStore();
 const vectorStore = useVectorStore();
-/** 
- * @brief Custom directive to toggle the visibility of a dialog element based on a Boolean value. 
- * @param {Boolean} - The Boolean value to control the dialog's visibility. 
- * @throws Will throw an error if used on an element that is not an HTMLDialogElement. 
- * @example <dialog v-toggle-dialog="isDialogOpen">...</dialog>
- */
-const vToggleDialog = {
-    updated: (el, binding) => {
-        if(el instanceof HTMLDialogElement){
-            if(binding.value){
-                el.showModal();
-            }else{
-                el.close();
-            }
-        }else{
-            throw new Error("v-toggle-dialog should only be used on a dialog element");
-        }
-    }
-};
 defineOptions({
     shadow: true
 });
@@ -339,6 +320,7 @@ const chatBox = ref(null);
 let parentElementDisplay = ref(null);
 let observer;
 const audioPlayer = ref(null);
+const optionsDialog = ref(null);
 // the message that the pointer is over, for the buttons that show on an answer
 const hoveredId = ref(null);
 const data = reactive({
@@ -484,7 +466,13 @@ const toggleOptions = () => {
     if(!props.editable){
         return;
     }
-    data.openOptions = !data.openOptions;
+    // `openOptions` follows what the dialog says (`close`), also when Esc closed it
+    if(data.openOptions){
+        optionsDialog.value.close();
+    }else{
+        optionsDialog.value.open();
+        data.openOptions = true;
+    }
 };
 const resetChat = () => {
     ChatBotStore.clearMessages();
@@ -679,47 +667,11 @@ onUnmounted(() => {
         background-color: var(--cw-white);
         opacity: 0.55;
     }
-    .chatbot-Options{
-        background-color: var(--cw-green);
-        border-radius: 1em;
-        border: solid var(--cw-lightgreen);
-        color: var(--cw-lightgreen);
-        box-shadow: 10px 10px 4px 3px rgba(0, 0, 0, 0.4);
-        box-sizing: inherit;
-        margin: auto;
-        font-weight: normal;
-    }
-    .close{
-        color: var(--cw-lightgreen);
-        font-size: 2.3rem;
-        font-weight: bold;
-        cursor: pointer;
-        display: inline-flex;
-        flex-flow: row nowrap;
-        justify-content: end;
-    }
-    .close:hover{
-        color: var(--cw-black);
-    }
     .fill-content{
         display: flex;
         flex-flow: column nowrap;
         flex-grow: 1;
         height: inherit;
-    }
-    .inlined{
-        display: flex;
-        flex-flow: row nowrap;
-    }
-    .inlined h2{
-        width: 100%;
-        text-align: center;
-    }
-    .inlined-message{
-        display: inline-flex;
-        flex-flow: row nowrap;
-        width: 100%;
-        justify-content: space-evenly;
     }
     .chat-box{
         background-color: var(--cw-surface);
