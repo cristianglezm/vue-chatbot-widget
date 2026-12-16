@@ -1,13 +1,14 @@
 import type { GenerationOptions } from './generation';
 import type {
-    ChatDocument, EmbeddingKind, ModelOptions, ProgressEvent, RemoteChatOptions, Tool, WireMessage,
+    EmbeddingKind, ModelOptions, ProgressEvent, RemoteChatOptions, WireMessage, WireTool,
 } from './types';
 
 /** What goes with a request to answer: the conversation and what the model may use. `null` when the application gives none. */
-interface ChatRequest {
+export interface ChatRequest {
     messages: WireMessage[];
-    tools: Tool[] | null;
-    documents: ChatDocument[] | null;
+    tools: WireTool[] | null;
+    /** the titles of the documents: the model asks for the page by its title (`getDocument`), the pages are not sent */
+    documents: string[] | null;
     chat_template: string | null;
 }
 

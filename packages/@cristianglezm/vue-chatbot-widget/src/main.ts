@@ -44,10 +44,12 @@ export {
 export type { ChatBotPluginOptions, ChatBotWorkers, WorkerFactory };
 // what travels between the widget and its workers: the types for those who build a worker or an executor
 export type {
-  Role, WireMessage, ToolParameter, Tool, ChatDocument, EmbeddingKind, ModelOptions, SpeechModelOptions,
+  Role, WireMessage, ToolParameter, Tool, WireTool, ChatDocument, EmbeddingKind, ModelOptions, SpeechModelOptions,
   RemoteChatOptions, RemoteSpeechOptions, ProgressEvent, ChatJob, ChatEvent, LocalChatResult, SpeechJob, SpeechEvent,
   ChatModelEntry, Backend, ServerKind, GenerationOptions, GenerationKey, OptionGroup, OptionDef,
 } from './protocol';
+
+export type { Executor, ExecutorResult, StoredMessage, MessageRole } from './stores/ChatBotStore';
 
 import { createPinia } from 'pinia';
 

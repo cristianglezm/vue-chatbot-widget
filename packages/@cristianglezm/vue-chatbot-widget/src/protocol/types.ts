@@ -36,6 +36,12 @@ export interface ChatDocument {
     content: string;
 }
 
+/**
+ * A tool as it goes to the model: what the application gave (a `Tool`) is passed on as it is, and the only thing that the widget
+ * itself relies on is its `description`, which is what the embeddings of the tools are made of.
+ */
+export type WireTool = Partial<Tool> & { description: string };
+
 /** What is embedded and why: the message of the person, a document (by its title) or a tool (by its description). */
 export type EmbeddingKind = 'user' | 'document' | 'tool';
 
