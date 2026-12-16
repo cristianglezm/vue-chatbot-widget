@@ -1,23 +1,30 @@
 import { settingKey, settingsFor } from '../../repositories/storage';
 import { defaultSpeechModelOptions, defaultRemoteSpeechOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
+import type { SpeechEvent, SpeechJob, SpeechModelOptions, RemoteSpeechOptions } from '../../protocol';
+import type { WorkerFactory } from '../../plugin';
 import { defineStore, getActivePinia } from 'pinia';
-import WorkerManager from '../WorkerManager';
+import WorkerManager, { type Channel } from '../WorkerManager';
 import { markRaw, toRaw } from 'vue';
 import { useErrorStore } from '../ErrorStore';
 import { mergeChunks, encodeWav } from '../../services/audioMerge';
 
-let channel = new mitt();
+const channel = mitt() as unknown as Channel;
 const wm = new WorkerManager(channel);
+
+/** the chunks of a stream that is being made, kept until it is done and they are merged */
+interface PendingChunk { text: string; audio: string }
+
+const send = (job: SpeechJob) => wm.sendRequest('kokoro', job);
 // An error ends the audio that was being made: the widget waits for it (it is busy until the audio or the end of the
 // stream comes), and the chunks of a stream that will never be done must not end up in the next audio.
-const audioFailed = (error) => {
+const audioFailed = (error: unknown) => {
     useErrorStore().push(error);
     useKokoroStore().pendingChunks = [];
     channel.emit('ChatBotWidget#AudioChunkDone');
 };
 wm.onError('kokoro', audioFailed);
-wm.onResponse('kokoro', (data) => {
+wm.onResponse('kokoro', (data: SpeechEvent) => {
     const KokoroStore = useKokoroStore();
     const jobType = data.jobType;
     switch(jobType){
@@ -57,13 +64,13 @@ wm.onResponse('kokoro', (data) => {
             break;
         case "streamingAudioChunk#done":{
             KokoroStore._mergePendingChunks(data.text)
-                .catch((e) => useErrorStore().push(e))
+                .catch((e: unknown) => useErrorStore().push(e))
                 .finally(() => channel.emit('ChatBotWidget#AudioChunkDone'));
         }
             break;
     }
 });
-export const hashText = async (text) => {
+export const hashText = async (text: string) => {
     // crypto.subtle only exists in secure contexts (https, localhost) and the hash is only the key of an
     // in-memory cache, the text itself does the same job on a plain http page.
     if(!globalThis.crypto?.subtle){
@@ -96,11 +103,11 @@ export const useKokoroStore = defineStore('KokoroStore', {
             settings: markRaw(settings),
             isModelLoaded: false,
             isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
-            modelOptions: settings.loadOptions(settings.key(SETTING_MODEL_OPTIONS), defaultSpeechModelOptions()),
-            oldModelOptions: null,
-            remoteOptions: settings.loadOptions(settings.key(SETTING_REMOTE_OPTIONS), defaultRemoteSpeechOptions()),
-            audios: new Map(),
-            pendingChunks: []
+            modelOptions: settings.loadOptions<SpeechModelOptions>(settings.key(SETTING_MODEL_OPTIONS), defaultSpeechModelOptions()),
+            oldModelOptions: null as SpeechModelOptions | null,
+            remoteOptions: settings.loadOptions<RemoteSpeechOptions>(settings.key(SETTING_REMOTE_OPTIONS), defaultRemoteSpeechOptions()),
+            audios: new Map<string, string>(),
+            pendingChunks: [] as PendingChunk[],
         };
     },
     getters: {
@@ -124,46 +131,46 @@ export const useKokoroStore = defineStore('KokoroStore', {
          * @brief Tells the store how to build its worker (it is created on the first request).
          * @param factory {Function} () => new Worker, ie: () => new KokoroWorker()
          */
-        registerWorker(factory){
+        registerWorker(factory: WorkerFactory){
             this.wm.registerFactory('kokoro', factory);
         },
-        async addAudio(text, audio){
+        async addAudio(text: string, audio: string){
             let hash = await hashText(text);
             this.audios.set(hash, audio);
         },
-        async getAudio(text){
+        async getAudio(text: string){
             let hash = await hashText(text);
             return this.audios.get(hash);
         },
         async clearAudios(){
-            this.audios = new Map();
+            this.audios = new Map<string, string>();
         },
-        async requestAudioGen(text){
+        async requestAudioGen(text: string){
             if(this.isLocal){
                 if(this.isModelLoaded){
-                    this.wm.sendRequest('kokoro', {
+                    send({
                         jobType: "audioGen",
                         text: text
                     });
                 }
             }else{
-                this.wm.sendRequest('kokoro', {
+                send({
                     jobType: "rAudioGen",
                     text: text,
                     remoteOptions: structuredClone(toRaw(this.remoteOptions))
                 });
             }
         },
-        async requestStreamingAudioGen(text){
+        async requestStreamingAudioGen(text: string){
             if(this.isLocal){
                 if(this.isModelLoaded){
-                    this.wm.sendRequest('kokoro', {
+                    send({
                         jobType: "streamingAudio",
                         text: text
                     });
                 }
             }else{
-                this.wm.sendRequest('kokoro', {
+                send({
                     jobType: "rStreamingAudio",
                     text: text,
                     remoteOptions: structuredClone(toRaw(this.remoteOptions))
@@ -177,23 +184,23 @@ export const useKokoroStore = defineStore('KokoroStore', {
         async requestModelLoad(force = false){
             if(this.isLocal){
                 this.oldModelOptions = structuredClone(toRaw(this.modelOptions));
-                this.wm.sendRequest('kokoro', {
+                send({
                     jobType: "loadModel",
                     modelOptions: structuredClone(toRaw(this.modelOptions)),
                     force: force
                 });
             }else{
                 fetch(this.remoteOptions.url + "/health")
-                .then(response => {
+                .then((response) => {
                     if(!response.ok){
                         throw Error("health endpoint not available.");
                     }
                     return response.json();
                 })
-                .then((server) => {
+                .then((server: { status?: string }) => {
                     this.isModelLoaded = server.status === "ok";
                 }) // it doesn't support /health, assume is ok (openAI, hf, etc)
-                .catch((_) => this.isModelLoaded = true)
+                .catch(() => { this.isModelLoaded = true; })
             }
         },
         async requestReset(){
@@ -201,11 +208,11 @@ export const useKokoroStore = defineStore('KokoroStore', {
                 return;
             }
             this.isModelLoaded = false;
-            this.wm.sendRequest('kokoro', {
+            send({
                 jobType: "reset",
             });
         },
-        async _mergePendingChunks(text){
+        async _mergePendingChunks(text: string){
             if(!this.pendingChunks || this.pendingChunks.length === 0){
               return;
             }
