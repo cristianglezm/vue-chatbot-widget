@@ -5,7 +5,7 @@ import { defineStore, getActivePinia } from 'pinia';
 import WorkerManager from '../WorkerManager';
 import { markRaw, toRaw } from 'vue';
 import { useErrorStore } from '../ErrorStore';
-import { RawAudio } from '@huggingface/transformers';
+import { mergeChunks, encodeWav } from '../../services/audioMerge';
 
 let channel = new mitt();
 const wm = new WorkerManager(channel);
@@ -213,27 +213,7 @@ export const useKokoroStore = defineStore('KokoroStore', {
             // and the chunks of a stream that starts meanwhile are not part of this one.
             const chunks = this.pendingChunks;
             this.pendingChunks = [];
-            let mergedAudioSamples = [];
-            let sampleRate = 44100;
-            const chunkSize = 10000;
-            // browsers only allow a few open AudioContext
-            const audioContext = new AudioContext();
-            try{
-                for(let chunk of chunks){
-                    const response = await fetch(chunk.audio);
-                    const arrayBuffer = await response.arrayBuffer();
-                    const audioBuffer = await audioContext.decodeAudioData(arrayBuffer);
-                    const channelData = audioBuffer.getChannelData(0);
-                    for(let i = 0;i < channelData.length;i += chunkSize){
-                        mergedAudioSamples.push(...channelData.slice(i, i + chunkSize));
-                    }
-                    sampleRate = audioBuffer.sampleRate;
-                }
-            }finally{
-                await audioContext.close();
-            }
-            const rawAudio = new RawAudio(new Float32Array(mergedAudioSamples), sampleRate);
-            const wavBlob = rawAudio.toBlob();
+            const wavBlob = encodeWav(await mergeChunks(chunks.map((chunk) => chunk.audio)));
             const audioURL = URL.createObjectURL(wavBlob);
             await this.addAudio(text, audioURL);
         },

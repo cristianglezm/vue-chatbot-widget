@@ -8,14 +8,6 @@ import {
     hashText,
 } from '../src/stores/KokoroStore';
 
-// RawAudio remembers what it was built with, the merged audio is checked through it
-vi.mock('@huggingface/transformers', () => ({
-    RawAudio: class RawAudio {
-        constructor(audio, samplingRate) { RawAudio.last = { audio, samplingRate }; }
-        toBlob() { return new Blob(['wav']); }
-    },
-}));
-
 const setup = async () => {
     const m = await freshStores();
     const store = m.useKokoroStore();
@@ -223,14 +215,13 @@ describe('KokoroStore: audio from the worker', () => {
 });
 
 describe('KokoroStore: merging the streamed chunks into one audio', () => {
-    let decoded, contexts, RawAudio;
+    let decoded, contexts, blobs;
     const chunk = (samples, sampleRate = 24000) => ({ getChannelData: () => Float32Array.from(samples), sampleRate });
 
     beforeEach(async () => {
         decoded = [];
         contexts = [];
-        ({ RawAudio } = await import('@huggingface/transformers'));
-        RawAudio.last = undefined;
+        blobs = [];
         vi.stubGlobal('fetch', vi.fn(async () => ({ arrayBuffer: async () => new ArrayBuffer(8) })));
         vi.stubGlobal('AudioContext', class {
             constructor() { contexts.push(this); this.close = vi.fn(async () => {}); }
@@ -240,7 +231,20 @@ describe('KokoroStore: merging the streamed chunks into one audio', () => {
                 return next;
             }
         });
-        URL.createObjectURL = vi.fn(() => 'blob:merged');
+        URL.createObjectURL = vi.fn((blob) => { blobs.push(blob); return 'blob:merged'; });
+    });
+
+    // the audio that was kept is a wav: its rate and its float32 samples, read back from the bytes
+    const merged = () => new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => {
+            const view = new DataView(reader.result);
+            resolve({
+                sampleRate: view.getUint32(24, true),
+                samples: Array.from({ length: (view.byteLength - 44) / 4 }, (_, i) => view.getFloat32(44 + i * 4, true)),
+            });
+        };
+        reader.readAsArrayBuffer(blobs.at(-1));
     });
     afterEach(() => { delete URL.createObjectURL; });
 
@@ -252,8 +256,10 @@ describe('KokoroStore: merging the streamed chunks into one audio', () => {
         stream(worker, 'blob:1', 'blob:2', 'blob:3');
         await store._mergePendingChunks('the text');
 
-        expect(Array.from(RawAudio.last.audio)).toEqual([0.1, 0.2, 0.3, 0.4, 0.5].map(Math.fround));
-        expect(RawAudio.last.samplingRate).toBe(22050);
+        const { samples, sampleRate } = await merged();
+        expect(samples).toEqual([0.1, 0.2, 0.3, 0.4, 0.5].map(Math.fround));
+        expect(sampleRate).toBe(22050);
+        expect(blobs.at(-1).type).toBe('audio/wav');
         expect(await store.getAudio('the text')).toBe('blob:merged');
         expect(store.pendingChunks).toEqual([]);
     });
@@ -271,7 +277,7 @@ describe('KokoroStore: merging the streamed chunks into one audio', () => {
         decoded.push(chunk(new Array(250_000).fill(0.5)));
         stream(worker, 'blob:1');
         await store._mergePendingChunks('t');
-        expect(RawAudio.last.audio).toHaveLength(250_000);
+        expect((await merged()).samples).toHaveLength(250_000);
     });
 
     it('nothing pending: nothing is read nor stored', async () => {
