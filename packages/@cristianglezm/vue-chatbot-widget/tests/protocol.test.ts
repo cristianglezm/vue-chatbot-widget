@@ -54,7 +54,7 @@ const loaderOf = (modelOptions: ModelOptions | SpeechModelOptions) => ({
 });
 const routesOf = (file: string) => {
     const source = fs.readFileSync(new URL(file, import.meta.url), 'utf8');
-    return [...source.slice(source.indexOf('self.onmessage')).matchAll(/case "(\w+)"/g)].map((m) => m[1]).sort();
+    return [...source.slice(source.indexOf('.onmessage =')).matchAll(/case "(\w+)"/g)].map((m) => m[1]).sort();
 };
 // what a thing that a worker posts carries, without its jobType
 const fieldsOf = (message: { jobType: string }, optional: Record<string, readonly string[]> = {}) =>
@@ -69,7 +69,7 @@ const chatModel: ModelOptions = { host: 'huggingface', model: 'org/model', devic
 const speechModel: SpeechModelOptions = { ...chatModel, dtype: 'q8', voice: 'af_bella' };
 
 describe('the chat worker speaks the protocol', () => {
-    const w = harness<ChatEvent>('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.js');
+    const w = harness<ChatEvent>('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.ts');
     const request = { messages, tools: null, documents: null, chat_template: null };
     const generation = { max_tokens: 256, temperature: 0 };
     // one job of each kind, as the store sends them
@@ -96,7 +96,7 @@ describe('the chat worker speaks the protocol', () => {
 
     it('takes exactly the jobs of CHAT_JOBS', () => {
         expect(jobs.map((j) => j.jobType).sort()).toEqual([...CHAT_JOBS].sort());
-        expect(routesOf('../src/workers/chatbot.worker.js')).toEqual([...CHAT_JOBS].sort());
+        expect(routesOf('../src/workers/chatbot.worker.ts')).toEqual([...CHAT_JOBS].sort());
     });
 
     it('says only what CHAT_EVENT_FIELDS says, with those fields and no others, for every job', async () => {
@@ -158,7 +158,7 @@ describe('the chat worker speaks the protocol', () => {
 });
 
 describe('the speech worker speaks the protocol', () => {
-    const w = harness<SpeechEvent>('Kokoro', '../src/stores/KokoroStore/Kokoro', '../src/workers/kokoro.worker.js');
+    const w = harness<SpeechEvent>('Kokoro', '../src/stores/KokoroStore/Kokoro', '../src/workers/kokoro.worker.ts');
     const jobs: SpeechJob[] = [
         { jobType: 'loadModel', modelOptions: speechModel, force: false },
         { jobType: 'reset' },
@@ -190,7 +190,7 @@ describe('the speech worker speaks the protocol', () => {
 
     it('takes exactly the jobs of SPEECH_JOBS', () => {
         expect(jobs.map((j) => j.jobType).sort()).toEqual([...SPEECH_JOBS].sort());
-        expect(routesOf('../src/workers/kokoro.worker.js')).toEqual([...SPEECH_JOBS].sort());
+        expect(routesOf('../src/workers/kokoro.worker.ts')).toEqual([...SPEECH_JOBS].sort());
     });
 
     it('says only what SPEECH_EVENT_FIELDS says, with those fields and no others, for every job', async () => {

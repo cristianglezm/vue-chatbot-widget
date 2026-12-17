@@ -6,6 +6,7 @@ import { ChatBot } from '../stores/ChatBotStore/ChatBot';
 import { rStreamingChat } from '../stores/ChatBotStore/ChatBot';
 import { streamingChat } from '../stores/ChatBotStore/ChatBot';
 import { errorEvent } from '../services/runtimeAbort';
+import type { ChatJob, ChatEvent, LocalChatResult, ModelOptions } from '../protocol';
 /**
  * @brief Web Worker that manages tasks related to loading a chatbot model, resetting it, and processing chat interactions.
  * 
@@ -87,21 +88,29 @@ import { errorEvent } from '../services/runtimeAbort';
  *   chat_template: null
  * });
  * // the worker will respond with a jobType of "streaming" for each token and "response" for a completed message.
- *          self.postMessage({
+ *          post({
  *            jobType:"streaming",
  *            response: text
  *          });
  * 
- *          self.postMessage({
+ *          post({
  *            jobType:"response",
  *            response: text
  *          });
  * // in case of error it will respond with this
- *          self.postMessage({
+ *          post({
  *            jobType:"error",
  *            error: error
  *          });
  */
+
+/** the job of that kind, as the main thread sends it */
+// (a job that is two kinds at once, `chat` and `streaming`, is the one of both)
+type Job<T extends ChatJob['jobType']> = ChatJob extends infer U ? (U extends { jobType: infer K } ? (T extends K ? U : never) : never) : never;
+/** what the library says while a model downloads */
+type LibraryProgress = { status: string; file?: string; progress?: number };
+// `self` is read when it is used, not when this is loaded: a test gives the worker a scope of its own before it imports it
+const post = (event: ChatEvent) => (self as unknown as { postMessage(event: ChatEvent): void }).postMessage(event);
 
 /**
  * @brief Compares the provided model options with the current model options to check for changes.
@@ -112,7 +121,7 @@ import { errorEvent } from '../services/runtimeAbort';
  * @param {String} modelOptions.dtype - The data type used by the model (e.g., "q4").
  * @returns {Boolean} - Returns true if the model options have changed, false otherwise.
  */
-const hasModelOptionsChanged = (modelOptions) => {
+const hasModelOptionsChanged = (modelOptions: ModelOptions) => {
     return ((ChatBot.modelOptions.host !== modelOptions.host) ||
             (ChatBot.modelOptions.model !== modelOptions.model) ||
             (ChatBot.modelOptions.device !== modelOptions.device) ||
@@ -128,21 +137,22 @@ const hasModelOptionsChanged = (modelOptions) => {
  * @param {String} modelOptions.device - The device where the model will run (e.g., "CPU").
  * @param {String} modelOptions.dtype - The data type used by the model (e.g., "q4").
  */
-const loadModel = async (modelOptions, force = false) => {
+const loadModel = async (modelOptions: ModelOptions, force = false) => {
     if(force || hasModelOptionsChanged(modelOptions)){
         await ChatBot.reset();
     }
     ChatBot.setModelOptions(modelOptions);
-    const onProgress = (data) => {
+    const onProgress = (event: unknown) => {
+        const data = event as LibraryProgress;
         switch(data.status){
           case "initiate":{
               let event = {
-                status: "init",
-                name: data.file,
+                status: "init" as const,
+                name: data.file as string,
                 progress: 0,
                 total: 100
               };
-              self.postMessage({
+              post({
                 jobType: "updateProgressBar",
                 eventName: "ChatBotWidget#requestMultiProgressBar",
                 event: event
@@ -151,11 +161,11 @@ const loadModel = async (modelOptions, force = false) => {
             break;
           case "progress":{
               let event = {
-                status: "update",
-                name: data.file,
-                progress: data.progress
+                status: "update" as const,
+                name: data.file as string,
+                progress: data.progress as number
               };
-              self.postMessage({
+              post({
                 jobType: "updateProgressBar",
                 eventName: "ChatBotWidget#requestMultiProgressBar",
                 event: event
@@ -167,94 +177,96 @@ const loadModel = async (modelOptions, force = false) => {
     try{
         await ChatBot.getInstance(onProgress);
         // transformers.js only reports "ready" while it loads, nothing is reported when the model was already loaded.
-        self.postMessage({
+        post({
             jobType: "updateBtnTitle",
             eventName: "ChatBotModelOptions#updateBtnTitle",
             event: ""
         });
     }finally{
         // the modal also has to close when the load failed, the error itself is reported by the caller.
-        self.postMessage({
+        post({
             jobType: "updateProgressBar",
             eventName: "ChatBotWidget#requestMultiProgressBar",
             event: { status: "finish" }
         });
     }
 }
-const rStreaming = async (e) => {
-    const messages = e.data.messages;
-    const tools = e.data.tools;
-    const documents = e.data.documents;
-    const chat_template = e.data.chat_template;
-    const remoteOptions = e.data.remoteOptions;
+const rStreaming = async (job: Job<'rStreaming'>) => {
+    const messages = job.messages;
+    const tools = job.tools;
+    const documents = job.documents;
+    const chat_template = job.chat_template;
+    const remoteOptions = job.remoteOptions;
     let response = await rStreamingChat(messages, (text) => {
-        self.postMessage({
+        post({
           jobType:"streaming",
           response: text
         });
     }, remoteOptions, {tools, documents, chat_template});
-    self.postMessage({
+    post({
         jobType: "response",
         response: response
     });
-    self.postMessage({
+    post({
       jobType:"done"
     });
 };
-const streaming = async (e) => {
-    const messages = e.data.messages;
-    const tools = e.data.tools;
-    const documents = e.data.documents;
-    const chat_template = e.data.chat_template;
+const streaming = async (job: Job<'streaming'>) => {
+    const messages = job.messages;
+    const tools = job.tools;
+    const documents = job.documents;
+    const chat_template = job.chat_template;
     let response = await streamingChat(messages, (text) => {
-      self.postMessage({
+      post({
         jobType:"streaming",
         response: text
       });
-    }, {tools, documents, chat_template, generation: e.data.generation});
-    self.postMessage({
+    }, {tools, documents, chat_template, generation: job.generation});
+    post({
         jobType: "response",
-        response: response
+        // the model gives the conversation back with its answer last: the service does not look inside, the protocol says what it is
+        response: response as LocalChatResult
     });
-    self.postMessage({
+    post({
       jobType:"done"
     });
 };
-const _rChat = async (e) => {
-    const messages = e.data.messages;
-    const tools = e.data.tools;
-    const documents = e.data.documents;
-    const remoteOptions = e.data.remoteOptions;
-    const chat_template = e.data.chat_template;
+const _rChat = async (job: Job<'rChat'>) => {
+    const messages = job.messages;
+    const tools = job.tools;
+    const documents = job.documents;
+    const remoteOptions = job.remoteOptions;
+    const chat_template = job.chat_template;
     let response = await rChat(messages, remoteOptions, {tools, documents, chat_template});
-    self.postMessage({
+    post({
         jobType: "response",
         response: response
     });
-    self.postMessage({
+    post({
       jobType:"done"
     });
 };
-const _chat = async (e) => {
-    const messages = e.data.messages;
-    const tools = e.data.tools;
-    const documents = e.data.documents;
-    const chat_template = e.data.chat_template;
-    let response = await chat(messages, {tools, documents, chat_template, generation: e.data.generation});
-    self.postMessage({
+const _chat = async (job: Job<'chat'>) => {
+    const messages = job.messages;
+    const tools = job.tools;
+    const documents = job.documents;
+    const chat_template = job.chat_template;
+    let response = await chat(messages, {tools, documents, chat_template, generation: job.generation});
+    post({
         jobType: "response",
-        response: response
+        // the model gives the conversation back with its answer last: the service does not look inside, the protocol says what it is
+        response: response as LocalChatResult
     });
-    self.postMessage({
+    post({
       jobType:"done"
     });
 };
-const _getEmbeddings = async (e) => {
-    const type = e.data.type;
-    const texts = e.data.texts;
+const _getEmbeddings = async (job: Job<'embeddings'>) => {
+    const type = job.type;
+    const texts = job.texts;
     for(const text of texts){
         let response = await getEmbeddings(text);
-        self.postMessage({
+        post({
             jobType: "embeddings",
             type: type,
             text: text,
@@ -262,13 +274,13 @@ const _getEmbeddings = async (e) => {
         });
     }
 };
-const _getREmbeddings = async (e) => {
-    const type = e.data.type;
-    const texts = e.data.texts;
-    const remoteOptions = e.data.remoteOptions;
+const _getREmbeddings = async (job: Job<'rEmbeddings'>) => {
+    const type = job.type;
+    const texts = job.texts;
+    const remoteOptions = job.remoteOptions;
     for(const text of texts){
         let response = await getREmbeddings(text, remoteOptions);
-        self.postMessage({
+        post({
             jobType: "embeddings",
             type: type,
             text: text,
@@ -276,15 +288,15 @@ const _getREmbeddings = async (e) => {
         });
     }
 };
-self.onmessage = async (e) => {
-    const jobType = e.data.jobType;
-    switch(jobType){
+(self as unknown as { onmessage: (e: MessageEvent<ChatJob>) => unknown }).onmessage = async (e) => {
+    const job = e.data;
+    switch(job.jobType){
         case "loadModel":{
           try{
-            await loadModel(e.data.modelOptions, e.data.force);
+            await loadModel(job.modelOptions, job.force);
           }catch(err){
             // a wasm runtime that aborted is dead until the worker is made again: say so, and what was loading
-            self.postMessage(errorEvent(err, e.data.modelOptions));
+            post(errorEvent(err, job.modelOptions));
           }
         }
             break;
@@ -292,7 +304,7 @@ self.onmessage = async (e) => {
             try{
               await ChatBot.reset();
             }catch(e){
-              self.postMessage({
+              post({
                 jobType: "error",
                 error: e
               });
@@ -301,9 +313,9 @@ self.onmessage = async (e) => {
             break;
         case "rStreaming":{
             try{
-              await rStreaming(e);
+              await rStreaming(job);
             }catch(e){
-              self.postMessage({
+              post({
                 jobType: "error",
                 error: e
               });
@@ -312,17 +324,17 @@ self.onmessage = async (e) => {
             break;
         case "streaming":{
             try{
-              await streaming(e);
+              await streaming(job);
             }catch(err){
-              self.postMessage(errorEvent(err, ChatBot.modelOptions));
+              post(errorEvent(err, ChatBot.modelOptions));
             }
         }
             break;
         case "rChat":{
             try{
-              await _rChat(e);
+              await _rChat(job);
             }catch(e){
-              self.postMessage({
+              post({
                 jobType: "error",
                 error: e
               });
@@ -331,25 +343,25 @@ self.onmessage = async (e) => {
             break;
         case "chat":{
           try{
-            await _chat(e);
+            await _chat(job);
           }catch(err){
-            self.postMessage(errorEvent(err, ChatBot.modelOptions));
+            post(errorEvent(err, ChatBot.modelOptions));
           }
         }
             break;
         case "embeddings":{
           try{
-            await _getEmbeddings(e);
+            await _getEmbeddings(job);
           }catch(err){
-            self.postMessage(errorEvent(err, ChatBot.modelOptions));
+            post(errorEvent(err, ChatBot.modelOptions));
           }
         }
             break;
         case "rEmbeddings":{
           try{
-            await _getREmbeddings(e);
+            await _getREmbeddings(job);
           }catch(e){
-            self.postMessage({
+            post({
               jobType: "error",
               error: e
             });

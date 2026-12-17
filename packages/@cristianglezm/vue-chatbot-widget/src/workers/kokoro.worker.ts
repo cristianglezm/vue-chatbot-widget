@@ -1,5 +1,6 @@
 import { Kokoro, speech, audioGen, rAudioGen, streamingAudioGen } from '../stores/KokoroStore/Kokoro';
 import { errorEvent } from '../services/runtimeAbort';
+import type { SpeechJob, SpeechEvent, ModelOptions, SpeechModelOptions } from '../protocol';
 
 /**
  * @brief Web Worker that manages tasks related to loading a Kokoro model, resetting it, and processing text to audio.
@@ -51,16 +52,24 @@ import { errorEvent } from '../services/runtimeAbort';
  *   text: text
  * });
  * // the worker will respond with a jobType of "audioResp" for the audio generated
- *          self.postMessage({
+ *          post({
  *            jobType:"audioResp",
  *            response: audio
  *          });
  * // in case of error it will respond with this
- *          self.postMessage({
+ *          post({
  *            jobType:"error",
  *            error: error
  *          });
  */
+
+/** the job of that kind, as the main thread sends it */
+// (a job that is two kinds at once, `chat` and `streaming`, is the one of both)
+type Job<T extends SpeechJob['jobType']> = SpeechJob extends infer U ? (U extends { jobType: infer K } ? (T extends K ? U : never) : never) : never;
+/** what the library says while a model downloads */
+type LibraryProgress = { status: string; file?: string; progress?: number };
+// `self` is read when it is used, not when this is loaded: a test gives the worker a scope of its own before it imports it
+const post = (event: SpeechEvent) => (self as unknown as { postMessage(event: SpeechEvent): void }).postMessage(event);
 
 /**
  * @brief Compares the provided model options with the current model options to check for changes.
@@ -72,12 +81,12 @@ import { errorEvent } from '../services/runtimeAbort';
  * @param {String} modelOptions.voice - The voice type used by the model (e.g. "af_bella").
  * @returns {Boolean} - Returns true if the model options have changed, false otherwise.
  */
-const hasModelOptionsChanged = (modelOptions) => {
+const hasModelOptionsChanged = (modelOptions: SpeechModelOptions | ModelOptions) => {
     return ((Kokoro.modelOptions.host !== modelOptions.host) ||
             (Kokoro.modelOptions.model !== modelOptions.model) ||
             (Kokoro.modelOptions.device !== modelOptions.device) ||
             (Kokoro.modelOptions.dtype !== modelOptions.dtype) ||
-            Kokoro.modelOptions.voice !== modelOptions.voice);
+            Kokoro.modelOptions.voice !== (modelOptions as SpeechModelOptions).voice);
 };
 /**
  * @brief Loads the model with the specified options. If the model options have changed, it resets the chatbot instance.
@@ -90,21 +99,22 @@ const hasModelOptionsChanged = (modelOptions) => {
  * @param {String} modelOptions.dtype - The data type used by the model (e.g., "q4").
  * @param {String} modelOptions.voice - The voice type used by the model (e.g. "af_bella").
  */
-const loadModel = async (modelOptions, force = false) => {
+const loadModel = async (modelOptions: SpeechModelOptions | ModelOptions, force = false) => {
     if(force || hasModelOptionsChanged(modelOptions)){
         await Kokoro.reset();
     }
-    Kokoro.setModelOptions(modelOptions);
-    const onProgress = (data) => {
+    Kokoro.setModelOptions(modelOptions as SpeechModelOptions);
+    const onProgress = (event: unknown) => {
+        const data = event as LibraryProgress;
         switch(data.status){
           case "initiate":{
               let event = {
-                status: "init",
-                name: data.file,
+                status: "init" as const,
+                name: data.file as string,
                 progress: 0,
                 total: 100
               };
-              self.postMessage({
+              post({
                 jobType: "updateProgressBar",
                 eventName: "ChatBotWidget#requestMultiProgressBar",
                 event: event
@@ -113,11 +123,11 @@ const loadModel = async (modelOptions, force = false) => {
             break;
           case "progress":{
               let event = {
-                status: "update",
-                name: data.file,
-                progress: data.progress
+                status: "update" as const,
+                name: data.file as string,
+                progress: data.progress as number
               };
-              self.postMessage({
+              post({
                 jobType: "updateProgressBar",
                 eventName: "ChatBotWidget#requestMultiProgressBar",
                 event: event
@@ -129,14 +139,14 @@ const loadModel = async (modelOptions, force = false) => {
     try{
         await Kokoro.getInstance(onProgress);
         // `done` is reported once per downloaded file, the model is only ready when all of them are loaded.
-        self.postMessage({
+        post({
             jobType: "updateBtnTitle",
             eventName: "ChatBotModelOptions#updateBtnTitle",
             event: ""
         });
     }finally{
         // the modal also has to close when the load failed, the error itself is reported by the caller.
-        self.postMessage({
+        post({
             jobType: "updateProgressBar",
             eventName: "ChatBotWidget#requestMultiProgressBar",
             event: { status: "finish" }
@@ -144,72 +154,72 @@ const loadModel = async (modelOptions, force = false) => {
     }
 }
 
-const _audioGen = async (e) => {
-    const text = e.data.text;
+const _audioGen = async (job: Job<'audioGen'>) => {
+    const text = job.text;
     let audio = await audioGen(text);
     const blob = await audio.toBlob({ type: 'audio/wav' });
-    self.postMessage({
+    post({
         jobType: "audioResp",
         audio: URL.createObjectURL(blob),
         text: text
     });
 };
-const _streamingAudioGen = async (e) => {
-    const fullText = e.data.text;
+const _streamingAudioGen = async (job: Job<'streamingAudio'>) => {
+    const fullText = job.text;
     // awaited: a failure while streaming has to reach the try/catch of the router
     await streamingAudioGen(async (splitter, stream) => {
         splitter.push(fullText);
         splitter.close();
-        for await(const { text, _, audio } of stream){
+        for await(const { text, audio } of stream){
             const blob = audio.toBlob({type: 'audio/wav'});
-            self.postMessage({
+            post({
                 jobType: "streamingAudioChunk",
                 audio: URL.createObjectURL(blob),
                 text: text
             });
         }
-        self.postMessage({
+        post({
             jobType: "streamingAudioChunk#done",
             text: fullText
         });
     });
 };
-const _rStreamingAudioGen = async (e) => {
-    const fullText = e.data.text;
-    const remoteOptions = e.data.remoteOptions;
+const _rStreamingAudioGen = async (job: Job<'rStreamingAudio'>) => {
+    const fullText = job.text;
+    const remoteOptions = job.remoteOptions;
     for await(const text of speech.sentences(fullText)){
         let blob = await rAudioGen(text, remoteOptions);
-        self.postMessage({
+        post({
             jobType: "streamingAudioChunk",
             audio: URL.createObjectURL(blob),
             text: text
         });
     }
-    const sleep = (ms) => new Promise(resolve => setTimeout(resolve, ms));
+    const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
     await sleep(200);
-    self.postMessage({
+    post({
         jobType: "streamingAudioChunk#done",
         text: fullText
     });
 };
-const _rAudioGen = async (e) => {
-    const text = e.data.text;
-    const remoteOptions = e.data.remoteOptions;
+const _rAudioGen = async (job: Job<'rAudioGen'>) => {
+    const text = job.text;
+    const remoteOptions = job.remoteOptions;
     let blob = await rAudioGen(text, remoteOptions);
-    self.postMessage({
+    post({
         jobType: "audioResp",
         audio: URL.createObjectURL(blob),
         text: text
     });
 };
-self.onmessage = async (e) => {
-    const jobType = e.data.jobType;
-    switch(jobType){
+(self as unknown as { onmessage: (e: MessageEvent<SpeechJob>) => unknown }).onmessage = async (e) => {
+    const job = e.data;
+    switch(job.jobType){
         case "loadModel":{
           try{
-                await loadModel(e.data.modelOptions, e.data.force);
+                await loadModel(job.modelOptions, job.force);
           }catch(err){
-              self.postMessage(errorEvent(err, e.data.modelOptions));
+              post(errorEvent(err, job.modelOptions));
           }
         }
             break;
@@ -217,7 +227,7 @@ self.onmessage = async (e) => {
             try{
                 await Kokoro.reset();
             }catch(e){
-                self.postMessage({
+                post({
                   jobType: "error",
                   error: e
                 });
@@ -226,25 +236,25 @@ self.onmessage = async (e) => {
             break;
         case "audioGen":{
             try{
-                await _audioGen(e);
+                await _audioGen(job);
             }catch(err){
-                self.postMessage(errorEvent(err, Kokoro.modelOptions));
+                post(errorEvent(err, Kokoro.modelOptions));
             }
         }
             break;
         case "streamingAudio":{
             try{
-                await _streamingAudioGen(e);
+                await _streamingAudioGen(job);
             }catch(err){
-                self.postMessage(errorEvent(err, Kokoro.modelOptions));
+                post(errorEvent(err, Kokoro.modelOptions));
             }
         }
             break;
         case "rAudioGen":{
             try{
-                await _rAudioGen(e);
+                await _rAudioGen(job);
             }catch(e){
-                self.postMessage({
+                post({
                   jobType: "error",
                   error: e
                 });
@@ -253,9 +263,9 @@ self.onmessage = async (e) => {
             break;
         case "rStreamingAudio":{
             try{
-                await _rStreamingAudioGen(e);
+                await _rStreamingAudioGen(job);
             }catch(e){
-                self.postMessage({
+                post({
                     jobType: "error",
                     error: e
                 });

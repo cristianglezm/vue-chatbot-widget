@@ -40,7 +40,7 @@ const harness = (name, loaderPath, file) => {
 };
 
 describe('the chatbot worker: its jobs', () => {
-    const w = harness('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.js');
+    const w = harness('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.ts');
     const functions = () => ({
         chat: vi.fn(async () => [{ generated_text: 'chat' }]),
         rChat: vi.fn(async () => 'remote chat'),
@@ -140,7 +140,7 @@ describe('the chatbot worker: its jobs', () => {
 });
 
 describe('the speech worker: its jobs', () => {
-    const w = harness('Kokoro', '../src/stores/KokoroStore/Kokoro', '../src/workers/kokoro.worker.js');
+    const w = harness('Kokoro', '../src/stores/KokoroStore/Kokoro', '../src/workers/kokoro.worker.ts');
     const wav = (name) => ({ toBlob: vi.fn(async () => name) });
     // what kokoro-js streams: { text, phonemes, audio }
     const stream = (...chunks) => async function* () { yield* chunks; };
@@ -259,7 +259,7 @@ describe('a wasm runtime that aborts', () => {
     };
 
     describe('in the chatbot worker', () => {
-        const w = harness('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.js');
+        const w = harness('ChatBot', '../src/stores/ChatBotStore/ChatBot', '../src/workers/chatbot.worker.ts');
         const failing = (error) => ({
             chat: vi.fn(async () => { throw error; }),
             streamingChat: vi.fn(async () => { throw error; }),
@@ -293,7 +293,7 @@ describe('a wasm runtime that aborts', () => {
     });
 
     describe('in the speech worker', () => {
-        const w = harness('Kokoro', '../src/stores/KokoroStore/Kokoro', '../src/workers/kokoro.worker.js');
+        const w = harness('Kokoro', '../src/stores/KokoroStore/Kokoro', '../src/workers/kokoro.worker.ts');
         const failing = (error) => ({
             audioGen: vi.fn(async () => { throw error; }),
             rAudioGen: vi.fn(async () => { throw error; }),

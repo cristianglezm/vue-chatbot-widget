@@ -29,8 +29,8 @@
       "require": "./dist/lib/vue-chatbot-widget.umd.js"
     },
     "./assets/*": "./dist/lib/assets/*",
-    "./workers/*.js": "./src/workers/*.js",
-    "./workers/*": "./src/workers/*.js"
+    "./workers/*.js": "./src/workers/*.ts",
+    "./workers/*": "./src/workers/*.ts"
   },
   "sideEffects": [
     "*.vue"

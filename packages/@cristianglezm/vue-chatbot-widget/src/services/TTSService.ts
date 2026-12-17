@@ -9,10 +9,21 @@ export interface SentenceSplitter extends AsyncIterable<string> {
     close(): void;
 }
 
+/** Speech from the model in the browser (kokoro-js gives a RawAudio): the widget only turns it into a file. */
+export interface SpeechAudio {
+    toBlob(options?: { type: string }): Blob;
+}
+
+/** One sentence of a stream: what was said and its audio. */
+export interface SpeechChunk {
+    text: string;
+    audio: SpeechAudio;
+}
+
 /** The voice model in the browser: as much of it as the widget uses. */
 export interface LocalSpeechModel {
-    generate(text: string, options: { voice: string }): Promise<unknown>;
-    stream(splitter: SentenceSplitter, options: { voice: string }): AsyncIterable<unknown>;
+    generate(text: string, options: { voice: string }): Promise<SpeechAudio>;
+    stream(splitter: SentenceSplitter, options: { voice: string }): AsyncIterable<SpeechChunk>;
 }
 
 /** The part of the client of a server that speech uses: the audio of a text. */
@@ -43,7 +54,7 @@ export class TTSService {
     }
 
     /** The audio of a text, from the model in the browser, with the voice that its options say. */
-    async generate(text: string): Promise<unknown> {
+    async generate(text: string): Promise<SpeechAudio> {
         const model = await this.#deps.model.getInstance();
         return model.generate(text, { voice: this.#deps.model.modelOptions.voice });
     }
@@ -52,7 +63,7 @@ export class TTSService {
      * Lets `callback` speak a text sentence by sentence: it is given the splitter to push the text to and the stream of audio that
      * comes out of it, and what it does with them is its own. It ends when `callback` does.
      */
-    async stream(callback: (splitter: SentenceSplitter, stream: AsyncIterable<unknown>) => unknown): Promise<void> {
+    async stream(callback: (splitter: SentenceSplitter, stream: AsyncIterable<SpeechChunk>) => unknown): Promise<void> {
         const model = await this.#deps.model.getInstance();
         const splitter = new this.#deps.library.TextSplitterStream();
         const stream = model.stream(splitter, { voice: this.#deps.model.modelOptions.voice });
@@ -68,7 +79,7 @@ export class TTSService {
     }
 
     /** The audio of a text from a server (`/v1/audio/speech` of the url of the options). */
-    rGenerate(text: string, remoteOptions?: Partial<RemoteSpeechOptions>): Promise<unknown> {
+    rGenerate(text: string, remoteOptions?: Partial<RemoteSpeechOptions>): Promise<Blob> {
         const { url, api_key, model, voice } = { ...defaultRemoteSpeechOptions(), ...remoteOptions };
         return this.#deps.remoteClient(api_key, url).speech({
             model,

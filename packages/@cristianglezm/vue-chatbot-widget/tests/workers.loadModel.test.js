@@ -7,12 +7,12 @@ const OPTIONS = { host: 'h', model: 'm', device: 'CPU', dtype: 'q4', voice: 'af_
 // with the model loader mocked: `getInstance(cb)` replays what transformers.js reports through `cb`.
 const workers = {
     chatbot: {
-        file: '../src/workers/chatbot.worker.js',
+        file: '../src/workers/chatbot.worker.ts',
         mock: ['../src/stores/ChatBotStore/ChatBot', 'ChatBot'],
         extra: { getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() },
     },
     kokoro: {
-        file: '../src/workers/kokoro.worker.js',
+        file: '../src/workers/kokoro.worker.ts',
         mock: ['../src/stores/KokoroStore/Kokoro', 'Kokoro'],
         extra: { audioGen: vi.fn(), rAudioGen: vi.fn(), streamingAudioGen: vi.fn() },
     },
@@ -68,7 +68,7 @@ describe('chatbot worker: a load that the wasm runtime aborts', () => {
         vi.resetModules();
         const loader = { modelOptions: { ...OPTIONS }, reset: vi.fn(), setModelOptions: vi.fn(), getInstance: vi.fn(async () => { throw error; }) };
         vi.doMock('../src/stores/ChatBotStore/ChatBot', () => ({ ChatBot: loader, getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() }));
-        await import('../src/workers/chatbot.worker.js');
+        await import('../src/workers/chatbot.worker.ts');
         await self.onmessage({ data: { jobType: 'loadModel', modelOptions: OPTIONS } });
     };
     beforeEach(() => {

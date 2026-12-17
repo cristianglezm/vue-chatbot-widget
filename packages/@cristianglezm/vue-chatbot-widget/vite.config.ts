@@ -10,7 +10,7 @@ export default defineConfig({
     dts({
       insertTypesEntry: true,
       outDir: 'dist/lib/types',
-      include: ["./src/**/*.ts", "./src/**/*.tsx", "./src/**/*.vue", "./src/**/*.js"],
+      include: ["./src/**/*.ts", "./src/**/*.tsx", "./src/**/*.vue"],
       cleanVueFileName: true,
       rollupTypes: true,
       tsconfigPath: './tsconfig.app.json'

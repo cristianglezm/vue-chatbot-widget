@@ -5,14 +5,14 @@ const READY = 'updateBtnTitle';
 
 const workers = {
     chatbot: {
-        file: '../src/workers/chatbot.worker.js',
+        file: '../src/workers/chatbot.worker.ts',
         loaderPath: '../src/stores/ChatBotStore/ChatBot',
         name: 'ChatBot',
         extra: { getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() },
         changes: { host: 'localhost', model: 'org/other', device: 'GPU', dtype: 'fp16' },
     },
     kokoro: {
-        file: '../src/workers/kokoro.worker.js',
+        file: '../src/workers/kokoro.worker.ts',
         loaderPath: '../src/stores/KokoroStore/Kokoro',
         name: 'Kokoro',
         extra: { audioGen: vi.fn(), rAudioGen: vi.fn(), streamingAudioGen: vi.fn() },

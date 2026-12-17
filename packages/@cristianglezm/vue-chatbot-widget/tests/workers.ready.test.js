@@ -23,14 +23,14 @@ describe('workers announce "the model is ready" (updateBtnTitle)', () => {
         await self.onmessage({ data: { jobType: 'loadModel', modelOptions: OPTIONS } });
     };
     const kokoro = (getInstance) => load({
-        worker: '../src/workers/kokoro.worker.js',
+        worker: '../src/workers/kokoro.worker.ts',
         loaderPath: '../src/stores/KokoroStore/Kokoro',
         name: 'Kokoro',
         extra: { audioGen: vi.fn(), rAudioGen: vi.fn(), streamingAudioGen: vi.fn() },
         getInstance,
     });
     const chatbot = (getInstance) => load({
-        worker: '../src/workers/chatbot.worker.js',
+        worker: '../src/workers/chatbot.worker.ts',
         loaderPath: '../src/stores/ChatBotStore/ChatBot',
         name: 'ChatBot',
         extra: { getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() },

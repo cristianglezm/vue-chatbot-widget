@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { TTSService } from '../src/services/TTSService';
-import type { LocalSpeechModel, SentenceSplitter, SpeechClient } from '../src/services/TTSService';
+import type { LocalSpeechModel, SentenceSplitter, SpeechAudio, SpeechChunk, SpeechClient } from '../src/services/TTSService';
 
 // stands in for the splitter of the library: it says what it was given and in which order
 class FakeSplitter implements SentenceSplitter {
@@ -15,10 +15,10 @@ class FakeSplitter implements SentenceSplitter {
 
 const make = (voice = 'af_bella') => {
     FakeSplitter.made = [];
-    const audio = { audio: 'of the model' };
+    const audio = { audio: 'of the model' } as unknown as SpeechAudio;
     const local: LocalSpeechModel = {
         generate: vi.fn(async () => audio),
-        stream: vi.fn(() => (async function* () { yield 'chunk'; })()),
+        stream: vi.fn(() => (async function* () { yield 'chunk' as unknown as SpeechChunk; })()),
     };
     const model = { modelOptions: { host: 'huggingface', model: 'm', device: 'CPU', dtype: 'q8', voice }, getInstance: vi.fn(async () => local) };
     const client: SpeechClient = { speech: vi.fn(async () => 'from server' as unknown as Blob) };

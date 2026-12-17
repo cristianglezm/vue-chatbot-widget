@@ -1,7 +1,7 @@
 /**
  * Scripted stand-ins for the two workers, for the e2e tests: the real UI, the real stores, no model download.
  * The demo uses them when the page is opened with `?fakeWorkers` (see main.ts); they speak the worker protocol
- * of `chatbot.worker.js` and `kokoro.worker.js` and nothing else.
+ * of `chatbot.worker.ts` and `kokoro.worker.ts` and nothing else.
  *
  * Handy model ids: `fake/fail` makes the load fail, `fake/slow` loads slowly (to see the progress modal).
  * Handy messages: `/raw <text>` is answered with exactly `<text>` (ie: a tool call), `/fail` makes the job fail.
