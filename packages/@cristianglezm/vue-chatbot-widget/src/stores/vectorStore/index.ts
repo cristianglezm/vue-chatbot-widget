@@ -1,32 +1,14 @@
+import { cosineSimilarity, type VectorEmbedding } from '../../services/similarity';
 import { defineStore } from "pinia";
 import { toRaw } from "vue";
 
 /** A tool as the model is told about it: a JSON schema with at least a description, which is what it is found by. */
 export interface VectorTool { description: string; [key: string]: unknown }
-/** The embedding of a text: the numbers of its vector. */
-export type VectorEmbedding = ArrayLike<number>;
 /** An entry of the store and the embedding of its key. */
 export interface EmbeddingEntry { key: string; embeddings: VectorEmbedding }
 
-export const cosineSimilarity = (vecA: VectorEmbedding, vecB: VectorEmbedding): number => {
-    if (vecA.length !== vecB.length) {
-        throw new Error("vecA and vecB size should be equal.");
-    }
-    let dotProduct = 0;
-    let magnitudeA = 0;
-    let magnitudeB = 0;
-    for(let i = 0; i < vecA.length; ++i){
-        dotProduct += vecA[i] * vecB[i];
-        magnitudeA += vecA[i] * vecA[i];
-        magnitudeB += vecB[i] * vecB[i];
-    }
-    magnitudeA = Math.sqrt(magnitudeA);
-    magnitudeB = Math.sqrt(magnitudeB);
-    if(magnitudeA === 0 || magnitudeB === 0){
-        return 0;
-    }
-    return dotProduct / (magnitudeA * magnitudeB);
-};
+export { cosineSimilarity };
+export type { VectorEmbedding };
 
 /**
  * @brief Pinia store to manage a collection of tools and documents embeddings.
