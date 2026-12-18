@@ -29,7 +29,7 @@ const makeProvider = (config = baseConfig()) => {
     const calls: Array<{ kind: string; texts: string[] }> = [];
     const provider: EmbeddingProvider = {
         config,
-        embed: vi.fn(async (kind, texts) => {
+        embed: vi.fn(async (kind: 'document' | 'query', texts: string[]) => {
             calls.push({ kind, texts });
             const prefix = (kind === 'document' ? config.documentPrefix : config.queryPrefix) ?? '';
             return texts.map((text) => bag(prefix + text));
@@ -237,12 +237,12 @@ describe('sync', () => {
         const flaky = (failAt: number) => {
             const base = makeProvider();
             let calls = 0;
-            base.provider.embed = vi.fn(async (kind, texts) => {
+            base.provider.embed = vi.fn(async (_kind: 'document' | 'query', texts: string[]) => {
                 calls++;
                 if(calls === failAt){
                     throw new Error('model crashed');
                 }
-                return texts.map((t) => bag(t));
+                return texts.map((t: string) => bag(t));
             });
             return base;
         };
@@ -340,21 +340,24 @@ describe('search', () => {
         expect(match.score).toBeCloseTo(1, 5);
     });
 
-    it('is only what reaches the threshold, 0.5 if it is not said', async () => {
+    it('is only what reaches the threshold', async () => {
         const { ask } = await setup();
-        expect(await ask('zzz qqq', {})).toEqual([]);
+        expect(await ask('zzz qqq', { threshold: 0 })).toHaveLength(4);
         expect((await ask('flower', { threshold: 0 })).length).toBe(4);
         expect((await ask('flower', { threshold: 0.99 })).length).toBe(0);
-        // 0.5 by default: "make flower" is 2 words of 6 in one title: about 0.58
-        expect(await ask('make flower')).toContain('How do I make a new flower');
+        expect(await ask('make flower', { threshold: 0.5 })).toContain('How do I make a new flower');
         expect(await ask('make flower', { threshold: 0.9 })).toEqual([]);
     });
 
-    it('0.5 is where it is cut when no threshold is said: a score of about 0.38 is left out and is found with 0.3', async () => {
+    // 0.8 is where the widget has always cut: "make a new flower" is 4 of the 7 words of a title, a score of about 0.76
+    it('0.8 is where it is cut when no threshold is said', async () => {
         const { ask } = await setup();
-        // one word of the seven of the title: 1 / sqrt(7)
-        expect(await ask('flower')).not.toContain('How do I make a new flower');
-        expect(await ask('flower', { threshold: 0.3 })).toContain('How do I make a new flower');
+        expect(await ask('How do I make a new flower')).toEqual(['How do I make a new flower']);
+        // 5 of the 7 words: about 0.85, over it
+        expect(await ask('i make a new flower')).toEqual(['How do I make a new flower']);
+        expect(await ask('make a new flower')).toEqual([]);
+        expect(await ask('make a new flower', { threshold: 0.7 })).toContain('How do I make a new flower');
+        expect(await ask('zzz qqq')).toEqual([]);
     });
 
     it('is at most maxResults', async () => {
