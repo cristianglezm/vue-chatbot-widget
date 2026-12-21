@@ -1,5 +1,6 @@
 import { GENERATION_DEFAULTS } from './generation';
 import type { GenerationOptions } from './generation';
+import type { EmbeddingModelOptions, RemoteEmbeddingOptions } from './embedding';
 import type { ModelOptions, RemoteChatOptions, RemoteSpeechOptions, SpeechModelOptions } from './types';
 
 /**
@@ -49,3 +50,21 @@ export const defaultRemoteSpeechOptions = (): RemoteSpeechOptions => ({
 
 /** How a model in the browser starts to generate: greedy, which is what it did before it had options. A copy, as the others. */
 export const defaultLocalGenerationOptions = (): GenerationOptions => ({ ...GENERATION_DEFAULTS.local });
+
+/** The model that makes the embeddings in the browser until another is chosen (the one of `embeddingModels`: a test says that they agree). */
+export const defaultEmbeddingModelOptions = (): EmbeddingModelOptions => ({
+    host: 'huggingface',
+    model: 'Xenova/multilingual-e5-small',
+    device: 'CPU',
+    dtype: 'q8',
+});
+
+/** A server for the embeddings, with what the default model asks of a text. Not the port of the chat: one server rarely does both. */
+export const defaultRemoteEmbeddingOptions = (): RemoteEmbeddingOptions => ({
+    url: 'http://localhost:8081',
+    api_key: NO_API_KEY,
+    model: 'multilingual-e5-small',
+    dimensions: 384,
+    queryPrefix: 'query: ',
+    documentPrefix: 'passage: ',
+});

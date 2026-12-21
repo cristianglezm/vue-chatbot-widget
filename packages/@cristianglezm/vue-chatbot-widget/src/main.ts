@@ -45,7 +45,7 @@ export type { ChatBotPluginOptions, ChatBotWorkers, WorkerFactory };
 // what travels between the widget and its workers: the types for those who build a worker or an executor
 export type {
   Role, WireMessage, ToolParameter, Tool, WireTool, ChatDocument, EmbeddingKind, ModelOptions, SpeechModelOptions,
-  RemoteChatOptions, RemoteSpeechOptions, ProgressEvent, ChatJob, ChatEvent, LocalChatResult, SpeechJob, SpeechEvent,
+  RemoteChatOptions, RemoteSpeechOptions, EmbeddingModelOptions, RemoteEmbeddingOptions, ProgressEvent, ChatJob, ChatEvent, LocalChatResult, SpeechJob, SpeechEvent,
   ChatModelEntry, Backend, ServerKind, GenerationOptions, GenerationKey, OptionGroup, OptionDef,
 } from './protocol';
 
