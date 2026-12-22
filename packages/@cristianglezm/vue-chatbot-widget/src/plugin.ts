@@ -60,6 +60,8 @@ export const initStores = (options: ChatBotPluginOptions = {}) => {
     useVectorStore(options.pinia);
     // @ts-ignore
     const kokoro = useKokoroStore(options.pinia);
+    // @ts-ignore
+    const embeddings = useEmbeddingStore(options.pinia);
     if(options.workers?.chatbot){
         chatbot.registerWorker(options.workers.chatbot);
     }
@@ -67,8 +69,7 @@ export const initStores = (options: ChatBotPluginOptions = {}) => {
         kokoro.registerWorker(options.workers.kokoro);
     }
     if(options.workers?.embeddings){
-        // @ts-ignore
-        useEmbeddingStore(options.pinia).registerWorker(options.workers.embeddings);
+        embeddings.registerWorker(options.workers.embeddings);
     }
     return options.pinia;
 };

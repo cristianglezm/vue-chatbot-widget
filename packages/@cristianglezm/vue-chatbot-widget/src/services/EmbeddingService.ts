@@ -47,6 +47,31 @@ export const vectorsOf = (reply: unknown): number[][] => {
 };
 
 /**
+ * What the vectors are with these options: a server's (`remote`), or the model in the browser's when there is none. It needs no
+ * model, so the main thread, which only names the vectors that a worker makes, says the same as the worker.
+ */
+export const embeddingConfigOf = (options: EmbeddingModelOptions, remote: RemoteEmbeddingOptions | null, known?: EmbeddingModelPreset[]): EmbeddingConfig => {
+    const presets = known?.length ? known : [DEFAULT_EMBEDDING_MODEL];
+    if(remote){
+        const { preprocessing } = presets[0].config;
+        return {
+            model: remote.model,
+            source: remote.url,
+            // the server pools and normalizes: what it does is not ours to say, and a change of it is a change of server
+            pooling: 'server',
+            normalize: false,
+            dimensions: remote.dimensions,
+            queryPrefix: remote.queryPrefix,
+            documentPrefix: remote.documentPrefix,
+            preprocessing,
+        };
+    }
+    const preset = presets.find((p) => p.config.model === options.model) ?? presets[0];
+    // where the files come from is part of it: the same name on a local folder may be other weights
+    return { ...embeddingConfigFor(preset, options.host === 'huggingface' ? 'local' : `local:${options.host}`), model: options.model, dtype: options.dtype };
+};
+
+/**
  * Makes the vectors of texts with a model of their own (not the one that chats): in the browser or on a server.
  *
  * It is the {@link EmbeddingProvider} of the collections: its `config` says what the vectors are (a change of model or of
@@ -60,31 +85,8 @@ export class EmbeddingService implements EmbeddingProvider {
         this.#deps = deps;
     }
 
-    #presets(): EmbeddingModelPreset[] {
-        return this.#deps.presets?.length ? this.#deps.presets : [DEFAULT_EMBEDDING_MODEL];
-    }
-
     get config(): EmbeddingConfig {
-        const presets = this.#presets();
-        const remote = this.#deps.remote();
-        if(remote){
-            const { preprocessing } = presets[0].config;
-            return {
-                model: remote.model,
-                source: remote.url,
-                // the server pools and normalizes: what it does is not ours to say, and a change of it is a change of server
-                pooling: 'server',
-                normalize: false,
-                dimensions: remote.dimensions,
-                queryPrefix: remote.queryPrefix,
-                documentPrefix: remote.documentPrefix,
-                preprocessing,
-            };
-        }
-        const options = this.#deps.model.modelOptions;
-        const preset = presets.find((p) => p.config.model === options.model) ?? presets[0];
-        // where the files come from is part of it: the same name on a local folder may be other weights
-        return { ...embeddingConfigFor(preset, options.host === 'huggingface' ? 'local' : `local:${options.host}`), model: options.model, dtype: options.dtype };
+        return embeddingConfigOf(this.#deps.model.modelOptions, this.#deps.remote(), this.#deps.presets);
     }
 
     async embed(kind: 'document' | 'query', texts: string[]): Promise<number[][]> {

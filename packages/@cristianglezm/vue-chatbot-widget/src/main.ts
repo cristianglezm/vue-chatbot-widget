@@ -13,6 +13,7 @@ import SwitchPanel from './components/SwitchPanel.vue';
 import ToolTip from './components/ToolTip.vue';
 
 import { useChatBotStore } from './stores/ChatBotStore';
+import { useEmbeddingStore } from './stores/EmbeddingStore';
 import { useErrorStore } from './stores/ErrorStore';
 import { useKokoroStore } from './stores/KokoroStore';
 import { useVectorStore } from './stores/vectorStore';
@@ -35,6 +36,7 @@ export {
   SwitchPanel,
   ToolTip,
   useChatBotStore,
+  useEmbeddingStore,
   useErrorStore,
   useKokoroStore,
   useVectorStore,

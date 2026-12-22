@@ -98,26 +98,29 @@ describe('workers are injected, not imported', () => {
         expect(await store.getAudio('hi')).toBeDefined();
     });
 
-    it('embeddings: a job error and an uncaught worker error end up in the ErrorStore, and an abort makes a new worker', async () => {
+    it('embeddings: a failed job and a crashed worker end up in the ErrorStore, and a crash or an abort makes a new worker', async () => {
         const m = await fresh();
         const store = m.useEmbeddingStore();
         const errors = m.useErrorStore();
-        const workers = [new FakeWorker(), new FakeWorker()];
+        const workers = [new FakeWorker(), new FakeWorker(), new FakeWorker()];
         const factory = vi.fn(() => workers[factory.mock.calls.length - 1]);
         store.registerWorker(factory);
         await store.requestReset();
 
-        workers[0].reply({ jobType: 'error', error: 'bad model', id: 3 });
-        workers[0].fail('boom', 'embeddings.worker.js', 3);
+        workers[0].reply({ jobType: 'error', error: 'bad model' });
         await store.requestReset();
         expect(factory).toHaveBeenCalledOnce();
 
-        workers[0].reply({ jobType: 'error', error: 'Aborted()', aborted: true });
+        workers[0].fail('boom', 'embeddings.worker.js', 3);
+        await store.requestReset();
+        expect(factory).toHaveBeenCalledTimes(2);
+
+        workers[1].reply({ jobType: 'error', error: 'Aborted()', aborted: true });
         await store.requestReset();
 
         expect(errors.getErrors).toEqual(['bad model', 'boom at embeddings.worker.js at line 3', 'Aborted()']);
-        expect(factory).toHaveBeenCalledTimes(2);
-        expect(workers[1].posted).toEqual([{ jobType: 'reset' }]);
+        expect(factory).toHaveBeenCalledTimes(3);
+        expect(workers[2].posted).toEqual([{ jobType: 'reset' }]);
     });
 
     it('a missing worker is reported to the user, not just to the console', async () => {
