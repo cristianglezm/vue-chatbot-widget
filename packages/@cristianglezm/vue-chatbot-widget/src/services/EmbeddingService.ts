@@ -15,7 +15,7 @@ export type EmbeddingsClient = Pick<ServerClient, 'embeddings'>;
 
 export interface EmbeddingServiceDeps {
     /** the model in the browser, with its options, loaded when it is first needed */
-    model: ModelService<FeatureExtractor, EmbeddingModelOptions>;
+    model: Pick<ModelService<FeatureExtractor, EmbeddingModelOptions>, 'getInstance' | 'modelOptions'>;
     /** the server to use, or nothing to use the model in the browser: read at each call, so it follows what the person chose */
     remote: () => RemoteEmbeddingOptions | null;
     remoteClient: (apiKey: string, url: string) => EmbeddingsClient;

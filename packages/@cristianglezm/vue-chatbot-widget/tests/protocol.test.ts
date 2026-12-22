@@ -7,9 +7,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import {
     CHAT_JOBS, CHAT_EVENT_FIELDS, CHAT_OPTIONAL_EVENT_FIELDS, SPEECH_JOBS, SPEECH_EVENT_FIELDS, SPEECH_OPTIONAL_EVENT_FIELDS,
+    EMBEDDING_JOBS, EMBEDDING_EVENT_FIELDS, EMBEDDING_OPTIONAL_EVENT_FIELDS,
 } from '../src/protocol';
 import type {
-    ChatEvent, ChatJob, ModelOptions, RemoteChatOptions, RemoteSpeechOptions, SpeechEvent, SpeechJob, SpeechModelOptions, WireMessage,
+    ChatEvent, ChatJob, EmbeddingEvent, EmbeddingJob, ModelOptions, RemoteChatOptions, RemoteSpeechOptions, SpeechEvent, SpeechJob, SpeechModelOptions, WireMessage,
 } from '../src/protocol';
 import fs from 'node:fs';
 
@@ -226,5 +227,41 @@ describe('the speech worker speaks the protocol', () => {
             { jobType: 'streamingAudioChunk#done', text: 'one two' },
         ];
         expect(w.posted).toEqual(streamed);
+    });
+});
+
+describe('the embeddings worker speaks the protocol', () => {
+    const w = harness<EmbeddingEvent>('Embeddings', '../src/stores/EmbeddingStore/Embeddings', '../src/workers/embeddings.worker.ts');
+    const remoteOptions = { url: 'http://vec', api_key: 'k', model: 'm', dimensions: 1, queryPrefix: '', documentPrefix: '' };
+    const jobs: EmbeddingJob[] = [
+        { jobType: 'loadModel', modelOptions: chatModel, force: false },
+        { jobType: 'reset' },
+        { jobType: 'embed', id: 1, kind: 'document', texts: ['a'], modelOptions: chatModel },
+        { jobType: 'rEmbed', id: 2, kind: 'query', texts: ['b'], remoteOptions },
+    ];
+    const functions = (embed = vi.fn(async () => [[1]])) => ({ embeddingsFrom: vi.fn(() => ({ embed })) });
+    const loader = () => ({ ...loaderOf(chatModel), hasModelLoaded: () => false });
+    afterEach(() => w.unmock());
+
+    it('takes exactly the jobs of EMBEDDING_JOBS', () => {
+        expect(jobs.map((j) => j.jobType).sort()).toEqual([...EMBEDDING_JOBS].sort());
+        expect(routesOf('../src/workers/embeddings.worker.ts')).toEqual([...EMBEDDING_JOBS].sort());
+    });
+
+    it('says only what EMBEDDING_EVENT_FIELDS says, with those fields and no others, for every job', async () => {
+        const seen = new Set<string>();
+        const runs = [...jobs.map((job) => [job, functions()] as const), [jobs[2], functions(vi.fn().mockRejectedValue(boom))] as const];
+        for(const [job, mocked] of runs) {
+            await w.setup(mocked, loader());
+            await w.run(job);
+            for(const message of w.posted) {
+                seen.add(message.jobType);
+                expect(Object.keys(EMBEDDING_EVENT_FIELDS), `${job.jobType} posted ${message.jobType}`).toContain(message.jobType);
+                expect(fieldsOf(message, EMBEDDING_OPTIONAL_EVENT_FIELDS), `${job.jobType} -> ${message.jobType}`)
+                    .toEqual([...EMBEDDING_EVENT_FIELDS[message.jobType]].sort());
+            }
+            w.unmock();
+        }
+        expect([...seen].sort()).toEqual(Object.keys(EMBEDDING_EVENT_FIELDS).sort());
     });
 });

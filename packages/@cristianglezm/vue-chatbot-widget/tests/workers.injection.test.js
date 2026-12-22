@@ -14,6 +14,7 @@ const fresh = async () => {
         pinia,
         ...await import('../src/stores/ChatBotStore'),
         ...await import('../src/stores/KokoroStore'),
+        ...await import('../src/stores/EmbeddingStore'),
         ...await import('../src/stores/ErrorStore'),
         ...await import('../src/plugin'),
     };
@@ -35,6 +36,7 @@ describe('workers are injected, not imported', () => {
     it.each([
         ['chatbot', 'useChatBotStore'],
         ['kokoro', 'useKokoroStore'],
+        ['embeddings', 'useEmbeddingStore'],
     ])('%s: the worker is built on the first request, once', async (name, useStore) => {
         const m = await fresh();
         const store = m[useStore]();
@@ -96,6 +98,28 @@ describe('workers are injected, not imported', () => {
         expect(await store.getAudio('hi')).toBeDefined();
     });
 
+    it('embeddings: a job error and an uncaught worker error end up in the ErrorStore, and an abort makes a new worker', async () => {
+        const m = await fresh();
+        const store = m.useEmbeddingStore();
+        const errors = m.useErrorStore();
+        const workers = [new FakeWorker(), new FakeWorker()];
+        const factory = vi.fn(() => workers[factory.mock.calls.length - 1]);
+        store.registerWorker(factory);
+        await store.requestReset();
+
+        workers[0].reply({ jobType: 'error', error: 'bad model', id: 3 });
+        workers[0].fail('boom', 'embeddings.worker.js', 3);
+        await store.requestReset();
+        expect(factory).toHaveBeenCalledOnce();
+
+        workers[0].reply({ jobType: 'error', error: 'Aborted()', aborted: true });
+        await store.requestReset();
+
+        expect(errors.getErrors).toEqual(['bad model', 'boom at embeddings.worker.js at line 3', 'Aborted()']);
+        expect(factory).toHaveBeenCalledTimes(2);
+        expect(workers[1].posted).toEqual([{ jobType: 'reset' }]);
+    });
+
     it('a missing worker is reported to the user, not just to the console', async () => {
         const m = await fresh();
         const store = m.useChatBotStore();
@@ -132,6 +156,15 @@ describe('initStores / plugin options', () => {
 
         await m.useKokoroStore(m.pinia).requestReset();
         expect(kokoro.posted).toHaveLength(1);
+    });
+
+    it('gives the embeddings worker to its store', async () => {
+        const m = await fresh();
+        const embeddings = new FakeWorker();
+        m.initStores({ pinia: m.pinia, workers: { embeddings: () => embeddings } });
+
+        await m.useEmbeddingStore(m.pinia).requestReset();
+        expect(embeddings.posted).toEqual([{ jobType: 'reset' }]);
     });
 
     it('works without workers (they are optional until something needs them)', async () => {

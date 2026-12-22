@@ -8,10 +8,12 @@ import type { ChatBotWorkers } from '@cristianglezm/vue-chatbot-widget';
 // the library does not bundle its workers, your bundler builds them (`?worker`).
 import ChatBotWorker from '@cristianglezm/vue-chatbot-widget/workers/chatbot.worker?worker';
 import KokoroWorker from '@cristianglezm/vue-chatbot-widget/workers/kokoro.worker?worker';
+import EmbeddingsWorker from '@cristianglezm/vue-chatbot-widget/workers/embeddings.worker?worker';
 
 const realWorkers: ChatBotWorkers = {
     chatbot: () => new ChatBotWorker(),
     kokoro: () => new KokoroWorker(),
+    embeddings: () => new EmbeddingsWorker(),
 };
 const start = async () => {
     let workers = realWorkers;

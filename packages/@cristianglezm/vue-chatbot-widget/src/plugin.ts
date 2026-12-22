@@ -4,6 +4,7 @@ import { SettingsRepository, registerSettings } from './repositories/storage';
 import { registerModels } from './services/modelCatalog';
 import type { ChatModelEntry } from './protocol/types';
 import { useChatBotStore } from './stores/ChatBotStore';
+import { useEmbeddingStore } from './stores/EmbeddingStore';
 import { useErrorStore } from './stores/ErrorStore';
 import { useKokoroStore } from './stores/KokoroStore';
 import { useVectorStore } from './stores/vectorStore';
@@ -24,6 +25,8 @@ export interface ChatBotWorkers {
     chatbot?: WorkerFactory;
     /** needed for text to speech, local or remote. */
     kokoro?: WorkerFactory;
+    /** makes the vectors of the tools and documents with a model of their own. The widget does not ask it for any yet. */
+    embeddings?: WorkerFactory;
 }
 
 export interface ChatBotPluginOptions {
@@ -62,6 +65,10 @@ export const initStores = (options: ChatBotPluginOptions = {}) => {
     }
     if(options.workers?.kokoro){
         kokoro.registerWorker(options.workers.kokoro);
+    }
+    if(options.workers?.embeddings){
+        // @ts-ignore
+        useEmbeddingStore(options.pinia).registerWorker(options.workers.embeddings);
     }
     return options.pinia;
 };
