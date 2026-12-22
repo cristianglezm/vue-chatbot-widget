@@ -1,5 +1,5 @@
 import type { CachedEmbedding, EmbeddingCache } from '../repositories/embeddingCache';
-import { embeddingCacheKey, embeddingConfigId, normalizeText, textHash, type EmbeddingConfig } from './embeddingConfig';
+import { canonicalize, embeddingCacheKey, embeddingConfigId, normalizeText, textHash, type EmbeddingConfig } from './embeddingConfig';
 import { cosineSimilarity } from './similarity';
 
 /**
@@ -8,6 +8,7 @@ import { cosineSimilarity } from './similarity';
  * config says.
  */
 export interface EmbeddingProvider {
+    /** what `embed` makes if it is called now: it can change between two calls, when the person chooses another model */
     readonly config: EmbeddingConfig;
     /** one vector for each text, in order, of `config.dimensions` numbers; `kind` says whether the texts are searched in or searched for */
     embed(kind: 'document' | 'query', texts: string[]): Promise<ArrayLike<number>[]>;
@@ -95,6 +96,7 @@ export class VectorCollection<T> {
     /**
      * Makes the collection what `items` is. Calls are served in order, one at a time. If the provider fails the collection stays as
      * it was (what was already embedded is in the cache, so the next try starts from there) and the error is the caller's.
+     * It fails the same way if the provider's configuration changes before everything is asked for.
      * Two items with the same id are one: the last.
      */
     sync(items: T[]): Promise<SyncReport> {
@@ -106,7 +108,10 @@ export class VectorCollection<T> {
     private async apply(items: T[]): Promise<SyncReport> {
         const { provider, cache, id, chunks } = this.options;
         const batchSize = this.options.batchSize ?? DEFAULT_BATCH;
-        const configId = await embeddingConfigId(provider.config);
+        // the configuration that everything of this sync is named after
+        const config = provider.config;
+        const named = canonicalize(config);
+        const configId = await embeddingConfigId(config);
 
         const byId = new Map<string, T>();
         items.forEach((item) => byId.set(id(item), item));
@@ -128,7 +133,7 @@ export class VectorCollection<T> {
         const vectors = new Map<string, Float32Array>();
         for(const [key, row] of known){
             // the cache only keeps what a configuration made, but a row of another size would be compared with nothing
-            if(row.dimensions === provider.config.dimensions){
+            if(row.dimensions === config.dimensions){
                 vectors.set(key, row.vector);
             }
         }
@@ -143,14 +148,18 @@ export class VectorCollection<T> {
         const missingKeys = [...missing.keys()];
         for(let start = 0; start < missingKeys.length; start += batchSize){
             const keys = missingKeys.slice(start, start + batchSize);
+            // (nothing is awaited between this and the call, which takes the options that the provider has now)
+            if(canonicalize(provider.config) !== named){
+                throw new Error('the options of the embeddings changed while the texts were embedded: sync again');
+            }
             const made = await provider.embed('document', keys.map((key) => missing.get(key) as string));
             if(made.length !== keys.length){
                 throw new Error(`the embedding provider gave ${made.length} vectors for ${keys.length} texts`);
             }
             const rows: CachedEmbedding[] = keys.map((key, i) => {
                 const vector = Float32Array.from(made[i]);
-                if(vector.length !== provider.config.dimensions){
-                    throw new Error(`the embedding provider gave a vector of ${vector.length} numbers, its configuration says ${provider.config.dimensions}`);
+                if(vector.length !== config.dimensions){
+                    throw new Error(`the embedding provider gave a vector of ${vector.length} numbers, its configuration says ${config.dimensions}`);
                 }
                 vectors.set(key, vector);
                 return {

@@ -450,3 +450,61 @@ describe('searchWithin', () => {
         expect(collection.searchWithin('nothing', (await provider.provider.embed('query', ['x']))[0], { threshold: 0 })).toEqual([]);
     });
 });
+
+describe('a provider whose model is changed while a sync is under way', () => {
+    // a provider like the real ones: its configuration and its vectors are those of the options at the time of the call
+    const changing = () => {
+        let model = 'first';
+        const asked: string[] = [];
+        const provider: EmbeddingProvider = {
+            get config(){ return baseConfig({ model }); },
+            embed: vi.fn(async (_kind: 'document' | 'query', texts: string[]) => {
+                asked.push(model);
+                return texts.map((text) => bag(`${model} ${text}`));
+            }),
+        };
+        return { provider, asked, change: (to: string) => { model = to; } };
+    };
+    const collectionOf = (provider: EmbeddingProvider, cache: EmbeddingCache) =>
+        new VectorCollection<string>({ provider, cache, id: (t) => t, chunks: (t) => [t], batchSize: 1 });
+
+    it.each([
+        ['between two batches', 1, (cache: MemoryEmbeddingCache, change: () => void) => {
+            const put = cache.putMany.bind(cache);
+            vi.spyOn(cache, 'putMany').mockImplementationOnce((rows) => { change(); return put(rows); });
+        }],
+        ['while the cache is read', 0, (cache: MemoryEmbeddingCache, change: () => void) => {
+            const get = cache.getMany.bind(cache);
+            vi.spyOn(cache, 'getMany').mockImplementationOnce((keys) => { change(); return get(keys); });
+        }],
+    ])('stops, %s, before the other model\'s vectors are kept as the first one\'s', async (_when, kept, interfere) => {
+        const { provider, asked, change } = changing();
+        const cache = new MemoryEmbeddingCache();
+        interfere(cache, () => change('second'));
+        const collection = collectionOf(provider, cache);
+
+        await expect(collection.sync(['one', 'two'])).rejects.toThrow('changed');
+        expect(asked).not.toContain('second');
+        expect(await cache.count()).toBe(kept);
+        expect(collection.size).toBe(0);
+
+        await expect(collection.sync(['one', 'two'])).resolves.toMatchObject({ embedded: 2 });
+    });
+
+    it('keeps the vectors of a batch that was asked before the change under the model that made them', async () => {
+        const { provider, change } = changing();
+        const cache = new MemoryEmbeddingCache();
+        const embed = provider.embed;
+        provider.embed = async (kind, texts) => {
+            const made = embed(kind, texts);
+            change('second');
+            return made;
+        };
+        const firstId = await embeddingConfigId(baseConfig({ model: 'first' }));
+
+        await expect(collectionOf(provider, cache).sync(['one', 'two'])).rejects.toThrow('changed');
+
+        const key = embeddingCacheKey(firstId, await textHash('one'));
+        expect((await cache.getMany([key])).get(key)?.vector).toEqual(Float32Array.from(bag('first one')));
+    });
+});
