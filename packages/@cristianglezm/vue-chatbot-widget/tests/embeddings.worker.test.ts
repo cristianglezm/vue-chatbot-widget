@@ -61,7 +61,7 @@ describe('the embeddings worker', () => {
         await send({ jobType: 'loadModel', modelOptions: options });
 
         expect(pipeline).toHaveBeenCalledWith('feature-extraction', options.model, expect.objectContaining({ dtype: 'q8', device: 'wasm' }));
-        expect((env.customCache as { cacheName: string }).cacheName).toBe('transformers-cache');
+        expect((env.customCache as { cacheName: string }).cacheName).toBe('fe-embeddings-cache');
         expect(progress()).toEqual([
             { status: 'init', name: 'model.onnx', progress: 0, total: 100 },
             { status: 'update', name: 'model.onnx', progress: 50 },

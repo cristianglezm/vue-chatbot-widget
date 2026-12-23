@@ -18,8 +18,8 @@ const loadPipeline = pipeline as unknown as (
     task: string, model: string, options: { dtype: string; device: string; progress_callback?: ProgressCallback },
 ) => Promise<EmbeddingModel>;
 
-/** The cache of the files of the model: the one that transformers.js and the cache manager already use. */
-export const CACHE_KEY = 'transformers-cache';
+/** The cache of the files of the model. It is not the voice's: what its cache manager deletes is only its own. */
+export const CACHE_KEY = 'fe-embeddings-cache';
 
 const TASK = 'feature-extraction';
 
