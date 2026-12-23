@@ -1,0 +1,139 @@
+// An executor that takes time: a promise, a second message when the work is over, and confirmations that report.
+import { describe, it, expect, vi, beforeEach } from 'vitest';
+import { freshStores } from './helpers/freshStores';
+import { FakeWorker } from './helpers/FakeWorker';
+
+const gate = () => {
+    let open, fail;
+    const promise = new Promise((resolve, reject) => { open = resolve; fail = reject; });
+    return { promise, open, fail };
+};
+const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+vi.mock('@huggingface/transformers', () => ({ RawAudio: class RawAudio{} }));
+
+describe('an executor that takes time', () => {
+    let store, errors, worker, done, confirms;
+
+    beforeEach(async () => {
+        const m = await freshStores();
+        store = m.useChatBotStore();
+        store.isLocal = false;
+        errors = m.useErrorStore();
+        worker = new FakeWorker();
+        store.registerWorker(() => worker);
+        store.wm.ensureWorker('chatbot');
+        done = vi.fn();
+        confirms = [];
+        localStorage.clear();
+        store.channel.on('ChatBotWidget#done', done);
+        store.channel.on('ChatBotWidget#ConfirmModal', (c) => confirms.push(c));
+    });
+
+    const answer = (text = 'call') => {
+        worker.reply({ jobType: 'response', response: text });
+        worker.reply({ jobType: 'done' });
+    };
+    const shown = () => store.chatHistory.map((m) => [m.role, m.content]);
+
+    it('a promise is waited for, and the turn is done only after what it says', async () => {
+        const work = gate();
+        store.executor = () => work.promise;
+        answer();
+        await flush();
+        expect(shown()).toEqual([]);
+        expect(done).not.toHaveBeenCalled();
+
+        work.open({ textForUser: ['found it'], infoForUser: ['ran'], commandsToConfirm: [{ title: 't' }] });
+        await flush();
+        expect(shown()).toEqual([['assistant', 'found it'], ['info', 'ran']]);
+        expect(confirms).toEqual([{ title: 't' }]);
+        expect(done).toHaveBeenCalledOnce();
+    });
+
+    it('a result that is there is shown at once, and so is the end of the turn', () => {
+        store.executor = () => ({ textForUser: ['now'] });
+        answer();
+        expect(shown()).toEqual([['assistant', 'now']]);
+        expect(done).toHaveBeenCalledOnce();
+    });
+
+    it('`done` says a second message to the person only, and nothing waits for it', async () => {
+        const long = gate();
+        const longer = gate();
+        store.executor = () => ({ infoForUser: ['started'], done: long.promise });
+        answer();
+        expect(done).toHaveBeenCalledOnce();
+
+        long.open({ textForUser: ['half way'], done: longer.promise });
+        await flush();
+        longer.open({ infoForUser: ['finished'] });
+        await flush();
+        expect(shown()).toEqual([['info', 'started'], ['info', 'half way'], ['info', 'finished']]);
+        expect(store.__filterInfo()).toEqual([]);
+    });
+
+    it('a confirmation says what its work came to', async () => {
+        const work = gate();
+        const onConfirm = vi.fn(() => work.promise);
+        store.executor = () => ({ commandsToConfirm: [{ title: 'delete?', onConfirm }] });
+        answer();
+        expect(onConfirm).not.toHaveBeenCalled();
+        expect(confirms[0].title).toBe('delete?');
+
+        confirms[0].onConfirm();
+        expect(onConfirm).toHaveBeenCalledOnce();
+        work.open({ textForUser: ['deleted'] });
+        await flush();
+        expect(shown()).toEqual([['info', 'deleted']]);
+    });
+
+    it.each([['nothing', undefined], ['a number', 3], ['a promise of nothing', Promise.resolve()]])('a confirmation that returns %s says nothing', async (_what, value) => {
+        store.executor = () => ({ commandsToConfirm: [{ onConfirm: () => value }] });
+        answer();
+        confirms[0].onConfirm();
+        await flush();
+        expect(shown()).toEqual([]);
+        expect(errors.getErrors).toEqual([]);
+    });
+
+    it.each([
+        ['it throws', () => { throw new Error('boom'); }],
+        ['its promise fails', () => Promise.reject(new Error('boom'))],
+        ['its second message fails', () => ({ done: Promise.reject(new Error('boom')) })],
+        ['a confirmation throws', () => ({ commandsToConfirm: [{ onConfirm: () => { throw new Error('boom'); } }] })],
+    ])('says so when %s, and the turn still ends', async (_when, executor) => {
+        store.executor = executor;
+        answer();
+        await flush();
+        expect(() => confirms[0]?.onConfirm()).not.toThrow();
+        await flush();
+        expect(errors.getErrors).toEqual(['The command could not be run: boom']);
+        expect(done).toHaveBeenCalledOnce();
+    });
+
+    it('what arrives after the chat was cleared is dropped, but the turn ends', async () => {
+        const work = gate();
+        const later = gate();
+        store.executor = () => work.promise;
+        answer();
+        await store.clearMessages();
+        work.open({ textForUser: ['old'], infoForUser: ['old'], commandsToConfirm: [{}], done: later.promise });
+        later.open({ textForUser: ['older'] });
+        await flush();
+        expect(shown()).toEqual([]);
+        expect(confirms).toEqual([]);
+        expect(done).toHaveBeenCalledOnce();
+    });
+
+    it('a confirmation of a chat that was cleared still does its work, and says nothing', async () => {
+        const onConfirm = vi.fn(() => ({ textForUser: ['deleted'] }));
+        store.executor = () => ({ commandsToConfirm: [{ onConfirm }] });
+        answer();
+        await store.clearMessages();
+        confirms[0].onConfirm();
+        await flush();
+        expect(onConfirm).toHaveBeenCalledOnce();
+        expect(shown()).toEqual([]);
+    });
+});

@@ -225,7 +225,7 @@
  * - `tools` (Array<Object>, optional): Array of tool definitions for function prototypes. 
  *   Example: [{ "name": 'tool1', "description": 'description', "parameters": { "param1": {"description":'param1 desc', "require": true, "type":'string'} }}]
  * - `documents` (Array<Object>, optional): Array of documents for additional context.
- * - `executor` (Function, optional): A custom function to execute tasks when the chatbot calls a tool. it should return {infoForUser: [], textForUser: [], commandsToConfirm: []}
+ * - `executor` (Function, optional): A custom function to execute tasks when the chatbot calls a tool. it should return {infoForUser: [], textForUser: [], commandsToConfirm: []}, or a promise of it; add `done: Promise` for work that goes on (see the README)
  * - `editable` (Boolean, optional): controls if settings can be edited or not if not you must give config prop.
  * - `config` (Object, optional): config object for ChatBotStore, more info on @usage
  * 

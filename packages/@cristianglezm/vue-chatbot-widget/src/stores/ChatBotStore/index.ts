@@ -28,15 +28,32 @@ export interface StoredMessage {
     embeddings?: number[];
 }
 
+/** Something that the person is asked before it is done. What `onConfirm` returns, if it is a result, is told to the person. */
+export interface ConfirmRequest {
+    title?: string;
+    message?: string;
+    btnNo?: string;
+    btnYes?: string;
+    onConfirm?: () => unknown;
+}
+
 /** What the executor of the application says about a command that the model wrote: what the person is told, and what they are asked. */
 export interface ExecutorResult {
     textForUser?: string[];
     infoForUser?: string[];
     commandsToConfirm?: unknown[];
+    /**
+     * For work that goes on after this answer: what it came to. It is told to the person as info, the model never sees it, and
+     * the chat does not wait for it.
+     */
+    done?: Promise<ExecutorResult | undefined | void>;
 }
 
-/** The function of the application that runs what the model wrote (the `executor` prop of the widget). */
-export type Executor = (content: string) => ExecutorResult | undefined | void;
+/**
+ * The function of the application that runs what the model wrote (the `executor` prop of the widget). It may return a promise:
+ * the answer is done when it resolves.
+ */
+export type Executor = (content: string) => ExecutorResult | undefined | void | Promise<ExecutorResult | undefined | void>;
 
 const channel = mitt() as unknown as Channel;
 const wm = new WorkerManager(channel);
@@ -47,6 +64,65 @@ wm.onError('chatbot', (e: unknown) => {
     channel.emit('ChatBotWidget#ToEmitter', { eventName: 'ChatBotWidget#requestMultiProgressBar', event: { status: 'finish' } });
 });
 const send = (job: ChatJob) => wm.sendRequest('chatbot', job);
+
+// what an executor says late is of the chat that it was asked in: clearing the chat starts another
+let conversation = 0;
+// the executor that has not answered yet: the turn is not done before it does
+let running: Promise<void> | null = null;
+
+const isPromise = (value: unknown): value is Promise<unknown> => typeof (value as Promise<unknown> | undefined)?.then === 'function';
+const commandFailed = (error: unknown) => {
+    useErrorStore().push(`The command could not be run: ${error instanceof Error ? error.message : String(error)}`);
+};
+
+/** How what a result says is shown: the answer of a turn as the model's role, what comes later as `info`, which is not sent back. */
+interface Said { asked: number; role: MessageRole; reasoning?: string }
+
+const tell = (result: unknown, { asked, role, reasoning }: Said) => {
+    // an executor can leave out what it has nothing to say about
+    const { commandsToConfirm = [], textForUser = [], infoForUser = [], done } = (result ?? {}) as ExecutorResult;
+    if(asked !== conversation){
+        return;
+    }
+    const chatbotStore = useChatBotStore();
+    for(const toConfirm of commandsToConfirm){
+        channel.emit('ChatBotWidget#ConfirmModal', reporting(toConfirm as ConfirmRequest, asked));
+    }
+    const text = [...textForUser].join("\n");
+    if(text.trim() !== ""){
+        chatbotStore.addMessage(role, text, reasoning ? { text: reasoning, status: 'done' } : undefined);
+    }
+    const info = [...infoForUser].join("\n");
+    if(info.trim() !== ""){
+        chatbotStore.addMessage("info", info);
+    }
+    if(done){
+        done.then((later) => tell(later, { asked, role: 'info' })).catch(commandFailed);
+    }
+};
+
+// shows what `run` comes to. A result that is there is shown at once; a promise is returned, to be waited for.
+const follow = (run: () => unknown, said: Said): Promise<void> | null => {
+    try{
+        const result = run();
+        if(isPromise(result)){
+            return result.then((value) => tell(value, said)).catch(commandFailed);
+        }
+        tell(result, said);
+    }catch(error){
+        commandFailed(error);
+    }
+    return null;
+};
+
+// a confirmed command says what it came to, the same way
+const reporting = (request: ConfirmRequest, asked: number) => {
+    const { onConfirm } = request;
+    if(typeof onConfirm !== 'function'){
+        return request;
+    }
+    return { ...request, onConfirm: () => { follow(() => onConfirm(), { asked, role: 'info' }); } };
+};
 
 wm.onResponse('chatbot', (data: ChatEvent) => {
     const chatbotStore = useChatBotStore();
@@ -84,18 +160,14 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
             // what a model that thinks wrote while it thought is not the answer: the executor, the history and the voice get the answer
             // only (a tool call that it wrote in a thought is a thought), and the thought is kept on the message
             const { content: answer, reasoning } = splitReasoning(message.content);
-            // an executor can leave out what it has nothing to say about
-            const { commandsToConfirm = [], textForUser = [], infoForUser = [] } = chatbotStore.executor(answer) ?? {};
-            for(const toConfirm of commandsToConfirm){
-                channel.emit('ChatBotWidget#ConfirmModal', toConfirm);
-            }
-            const text = [...textForUser].join("\n");
-            if(text.trim() !== ""){
-                chatbotStore.addMessage(message.role as MessageRole, text, reasoning ? { text: reasoning, status: 'done' } : undefined);
-            }
-            const info = [...infoForUser].join("\n");
-            if(info.trim() !== ""){
-                chatbotStore.addMessage("info", info);
+            const pending = follow(() => chatbotStore.executor(answer), { asked: conversation, role: message.role as MessageRole, reasoning: reasoning ?? undefined });
+            if(pending){
+                running = pending;
+                pending.then(() => {
+                    if(running === pending){
+                        running = null;
+                    }
+                });
             }
         }
             break;
@@ -133,7 +205,11 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
         }
             break;
         case "done":{
-            channel.emit('ChatBotWidget#done');
+            if(running){
+                running.then(() => channel.emit('ChatBotWidget#done'));
+            }else{
+                channel.emit('ChatBotWidget#done');
+            }
         }
             break;
     }
@@ -228,6 +304,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             });
         },
         async clearMessages(){
+            conversation++;
             this.chatHistory = [];
         },
         /** what the model may be given: the messages that are not the widget's own */

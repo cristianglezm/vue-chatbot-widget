@@ -51,7 +51,7 @@ export type {
   ChatModelEntry, Backend, ServerKind, GenerationOptions, GenerationKey, OptionGroup, OptionDef,
 } from './protocol';
 
-export type { Executor, ExecutorResult, StoredMessage, MessageRole } from './stores/ChatBotStore';
+export type { Executor, ExecutorResult, ConfirmRequest, StoredMessage, MessageRole } from './stores/ChatBotStore';
 
 import { createPinia } from 'pinia';
 

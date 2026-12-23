@@ -229,6 +229,22 @@ const documents = [
   />
 </template>
 ```
+
+### The executor
+
+It gets what the model answered and says what to show: `textForUser`, `infoForUser` and `commandsToConfirm`. It may return a
+promise of that, and the answer is done when it resolves. For work that takes long, answer at once and give a `done` promise:
+
+```js
+const parseAndExecCommand = (answer) => ({
+    infoForUser: ['Training started.'],
+    // told to the person when it is over, the model never sees it
+    done: train().then(() => ({ infoForUser: ['Training finished.'] })),
+});
+```
+
+The `onConfirm` of a command in `commandsToConfirm` can return a result, or a promise of one, the same way. What arrives after
+the chat was cleared is not shown.
 ## Props
 
 | Prop           | Type       | Description                                                         |
