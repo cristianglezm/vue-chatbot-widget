@@ -1,0 +1,174 @@
+// The widget with the embeddings on: which tools and documents go to the model with a message.
+import { describe, it, expect, vi } from 'vitest';
+import { nextTick } from 'vue';
+import { useWidgetHarness } from './helpers/widgetHarness';
+
+vi.mock('@huggingface/transformers', () => ({ pipeline: vi.fn(), env: {}, TextStreamer: class {}, mean_pooling: vi.fn(), RawAudio: class {} }));
+vi.mock('kokoro-js', () => ({ KokoroTTS: { from_pretrained: vi.fn() }, TextSplitterStream: class {} }));
+
+const tools = [{ name: 'weather', description: 'get the weather' }, { name: 'email', description: 'send an email' }];
+const documents = [{ title: 'how is the weather', content: 'a' }, { title: 'how to write', content: 'b' }];
+const aboutWeather = (text) => (text.includes('weather') ? [1, 0] : [0, 1]);
+const PROGRESS = 'ChatBotWidget#requestMultiProgressBar';
+
+describe('ChatBotWidget with embeddings', () => {
+    const h = useWidgetHarness();
+    const mount = async (mounting = {}) => {
+        const wrapper = await h.mountWidget({ options: { useEmbeddings: true }, props: { tools, documents }, ...mounting });
+        await h.open(wrapper);
+        return wrapper;
+    };
+    const ask = async (wrapper, text = 'what is the weather?') => {
+        await h.type(wrapper, text);
+        await h.send(wrapper);
+    };
+    const streamed = () => h.sent(h.chatbot, 'streaming');
+    const done = async () => { h.chatbot.reply({ jobType: 'done' }); await nextTick(); };
+
+    it('embeds the tools, the documents and the message, and gives the model what is close', async () => {
+        const wrapper = await mount();
+        await ask(wrapper);
+        expect(h.busy(wrapper)).toBe(true);
+        expect(wrapper.find('textarea').element.value).toBe('');
+
+        const asked = await h.embed(aboutWeather);
+
+        expect(asked).toEqual([
+            ['weather: get the weather', 'email: send an email'],
+            ['how is the weather', 'how to write'],
+            ['what is the weather?'],
+        ]);
+        expect(h.sent(h.embedder, 'embed').map((job) => job.kind)).toEqual(['document', 'document', 'query']);
+        expect(streamed()).toHaveLength(1);
+        expect(streamed()[0]).toMatchObject({ tools: [tools[0]], documents: ['how is the weather'] });
+        // the chat model is not asked for vectors any more
+        expect(h.sent(h.chatbot, 'embeddings', 'rEmbeddings')).toEqual([]);
+    });
+
+    it('embeds only the message the next time, and everything again with another model', async () => {
+        const wrapper = await mount();
+        await ask(wrapper);
+        await h.embed(aboutWeather);
+        await done();
+
+        await ask(wrapper, 'send an email');
+        expect(await h.embed(aboutWeather)).toEqual([['send an email']]);
+        expect(streamed().at(-1)).toMatchObject({ tools: [tools[1]], documents: ['how to write'] });
+        await done();
+
+        h.embeddingStore.modelOptions.dtype = 'fp32';
+        await ask(wrapper);
+        expect((await h.embed(aboutWeather)).map((texts) => texts.length)).toEqual([2, 2, 1]);
+        // the vectors of the model that is not used any more are gone
+        expect(await h.embeddingStore.vectors.count()).toBe(4);
+    });
+
+    it('gives at most the most results of the options, in the order of the app', async () => {
+        const wrapper = await mount({ options: { useEmbeddings: true, maxResults: 1 } });
+        await ask(wrapper);
+        await h.embed((text) => (text.includes('weather') ? [1, 0.2] : [1, 0]));
+        expect(streamed()[0].tools).toEqual([tools[0]]);
+    });
+
+    it.each([
+        ['the option is off', { options: { useEmbeddings: false } }],
+        ['the lists are empty', { props: { tools: [], documents: [] } }],
+    ])('embeds nothing when %s', async (_when, mounting) => {
+        const wrapper = await mount(mounting);
+        await ask(wrapper);
+        expect(await h.embed()).toEqual([]);
+        expect(streamed()).toHaveLength(1);
+        expect(h.embedder.posted).toEqual([]);
+    });
+
+    it('asks for nothing about what the app did not give', async () => {
+        const wrapper = await mount({ props: { documents } });
+        await ask(wrapper);
+        await h.embed(aboutWeather);
+        expect(streamed()[0].tools).toBeNull();
+        expect(streamed()[0].documents).toEqual(['how is the weather']);
+    });
+
+    it('asks for the progress dialog while the model is not loaded, and loads the model from it', async () => {
+        const asked = [];
+        h.emitter.on(PROGRESS, (e) => asked.push(e));
+        const wrapper = await mount();
+        await ask(wrapper);
+        expect(asked).toMatchObject([{ status: 'setup', title: 'downloading or loading embeddings model' }]);
+        asked[0].onLoad();
+        expect(h.sent(h.embedder, 'loadModel')).toHaveLength(1);
+
+        const progress = { status: 'update', name: 'model.onnx', progress: 5 };
+        h.embedder.reply({ jobType: 'updateProgressBar', eventName: PROGRESS, event: progress });
+        expect(asked.at(-1)).toEqual(progress);
+        h.embedder.reply({ jobType: 'updateBtnTitle', eventName: 'EmbeddingModelOptions#updateBtnTitle', event: '' });
+        await h.embed(aboutWeather);
+        await done();
+
+        asked.length = 0;
+        await ask(wrapper);
+        await h.embed(aboutWeather);
+        expect(asked).toEqual([]);
+    });
+
+    it('gives everything, says why and closes the dialog when the vectors cannot be made', async () => {
+        const asked = [];
+        h.emitter.on(PROGRESS, (e) => asked.push(e.status));
+        const wrapper = await mount();
+        await ask(wrapper);
+        await vi.advanceTimersByTimeAsync(0);
+        h.embedder.reply({ jobType: 'error', error: new Error('no network'), id: h.sent(h.embedder, 'embed')[0].id });
+        await vi.advanceTimersByTimeAsync(0);
+
+        expect(h.errorStore.getErrors).toEqual(['The tools and documents could not be searched, every one of them is used: no network']);
+        expect(streamed()[0]).toMatchObject({ tools, documents: ['how is the weather', 'how to write'] });
+        expect(asked).toEqual(['setup', 'finish']);
+        expect(wrapper.errors).toEqual([]);
+    });
+
+    it('gives everything with a warning, once, to an app that has no embeddings worker', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+        vi.spyOn(h.embeddingStore, 'hasWorker').mockReturnValue(false);
+        const wrapper = await mount();
+        await ask(wrapper);
+        await done();
+        await ask(wrapper);
+
+        expect(streamed()).toHaveLength(2);
+        expect(streamed()[1].tools).toEqual(tools);
+        expect(warn).toHaveBeenCalledOnce();
+        expect(h.errorStore.getErrors).toEqual([]);
+        expect(h.embedder.posted).toEqual([]);
+    });
+
+    it('does not use vectors of two models when the options change while it searches', async () => {
+        const wrapper = await mount({ props: { tools } });
+        await ask(wrapper);
+        await vi.advanceTimersByTimeAsync(0);
+        h.embeddingStore.modelOptions.dtype = 'fp32';
+        await h.embed(aboutWeather);
+
+        expect(h.errorStore.getErrors[0]).toContain('changed');
+        expect(h.sent(h.embedder, 'embed')).toHaveLength(1);
+        expect(streamed()[0].tools).toEqual(tools);
+    });
+
+    it('shows its options only while the option is on, and frees the model when it is turned off', async () => {
+        h.embeddingStore.isModelLoaded = true;
+        const wrapper = await mount({ stubs: { EmbeddingOptions: true } });
+        const panel = () => wrapper.findComponent({ name: 'EmbeddingOptions' });
+        expect(panel().exists()).toBe(true);
+
+        // after the models of the chat and of the voice
+        expect(wrapper.findAll('details summary').map((summary) => summary.text())).toEqual(['LLM Options', 'TTS Options', 'Embeddings Options']);
+
+        panel().vm.$emit('update:threshold', 0.5);
+        panel().vm.$emit('update:maxResults', 3);
+        panel().vm.$emit('change');
+        expect(JSON.parse(localStorage.getItem('chatbotWidget#Options'))).toMatchObject({ threshold: 0.5, maxResults: 3 });
+
+        await wrapper.find('#useEmbeddings').setValue(false);
+        expect(panel().exists()).toBe(false);
+        expect(h.sent(h.embedder, 'reset')).toHaveLength(1);
+    });
+});

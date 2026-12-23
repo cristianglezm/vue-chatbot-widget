@@ -1,124 +1,121 @@
 import { describe, it, expect, vi } from 'vitest';
+import { effectScope } from 'vue';
 import { useChatFlow } from '../src/composables/useChatFlow';
 
 // the stores are what the flow talks to: fakes that say what they were asked
-const make = ({ tools = [{ name: 't' }] as unknown[] | null, documents = ['d'] as unknown[] | null, useEmbeddings = false, length = 2, loaded = true } = {}) => {
-    const history: { id: number; role: string; content: string; embeddings?: number[] }[] = [];
+const make = ({ loaded = true } = {}) => {
+    const history: { id: number; role: string; content: string }[] = [];
     const chatBotStore = {
         isModelLoaded: loaded,
         chatHistory: history,
         addMessage: vi.fn((role: string, content: string) => { history.push({ id: history.length + 1, role, content }); }),
         getLastMessage: () => history[history.length - 1],
-        requestEmbeddings: vi.fn(),
         requestStreamingChat: vi.fn(),
         requestRegenerate: vi.fn(),
     };
-    const vectorStore = {
-        getLength: length,
-        getTools: [{ name: 'all tools' }],
-        documentsKeys: vi.fn(() => ['all documents']),
-        toolsKeys: vi.fn(() => ['a tool']),
-        retrieveTools: vi.fn(() => [{ name: 'close tool' }]),
-        retrieveDocuments: vi.fn(() => ['close document']),
-        addToolEmbeddings: vi.fn(),
-        addDocumentEmbeddings: vi.fn(),
-    };
     const errorStore = { push: vi.fn() };
-    const props = { tools, documents, chatTemplate: 'the template' };
-    const options = { useEmbeddings, threshold: 0.8 };
+    const found = { tools: [{ name: 'close tool', description: 'd' }], documents: ['close document'] };
+    const contextFor = vi.fn(async (_message: string) => found);
+    const props = { chatTemplate: 'the template' };
+    const scope = effectScope();
     // eslint-disable-next-line @typescript-eslint/no-explicit-any
-    const flow = useChatFlow({ props, options, chatBotStore: chatBotStore as any, vectorStore: vectorStore as any, errorStore: errorStore as any });
-    return { flow, chatBotStore, vectorStore, errorStore, history, options };
+    const flow = scope.run(() => useChatFlow({ props, chatBotStore: chatBotStore as any, errorStore: errorStore as any, contextFor }))!;
+    return { flow, chatBotStore, errorStore, history, contextFor, found, scope };
+};
+// the answer of `contextFor` that the test gives when it wants
+const held = (contextFor: ReturnType<typeof make>['contextFor']) => {
+    let give!: () => void;
+    contextFor.mockImplementationOnce(() => new Promise((resolve) => { give = () => resolve({ tools: [], documents: [] }); }));
+    return () => give();
 };
 
 describe('useChatFlow', () => {
     describe('sending', () => {
-        it('says when the model is not loaded, and sends nothing', () => {
+        it('says when the model is not loaded, and sends nothing', async () => {
             const { flow, chatBotStore, errorStore } = make({ loaded: false });
             flow.chat.message = 'hi';
-            flow.sendMessage();
+            await flow.sendMessage();
             expect(errorStore.push).toHaveBeenCalledWith('ChatBot not loaded, please load it by clicking the red dot.');
             expect(chatBotStore.addMessage).not.toHaveBeenCalled();
             expect(flow.chat.message).toBe('hi');
         });
 
-        it('ignores an empty message and one of spaces', () => {
+        it('ignores an empty message and one of spaces', async () => {
             const { flow, chatBotStore } = make();
             for(const text of ['', '   \n']){
                 flow.chat.message = text;
-                flow.sendMessage();
+                await flow.sendMessage();
             }
             expect(chatBotStore.addMessage).not.toHaveBeenCalled();
         });
 
-        it('sends once: while an answer is awaited another message is not sent', () => {
-            const { flow, chatBotStore } = make();
+        it('is busy and the box empty while the context is found, and asks with it', async () => {
+            const { flow, chatBotStore, contextFor } = make();
+            const give = held(contextFor);
             flow.chat.message = 'one';
-            flow.sendMessage();
-            flow.chat.message = 'two';
-            flow.sendMessage();
-            expect(chatBotStore.requestStreamingChat).toHaveBeenCalledTimes(1);
-            expect(chatBotStore.addMessage).toHaveBeenCalledTimes(1);
-            expect(flow.chat.message).toBe('two');
+            const sending = flow.sendMessage();
             expect(flow.isChatBusy.value).toBe(true);
-        });
-
-        it('asks with the template, and with every tool and document when there are no embeddings', () => {
-            const { flow, chatBotStore, vectorStore } = make();
-            flow.chat.message = 'hi';
-            flow.sendMessage();
-            expect(chatBotStore.requestStreamingChat).toHaveBeenCalledWith({ chat_template: 'the template', tools: vectorStore.getTools, documents: ['all documents'] });
             expect(flow.chat.message).toBe('');
+            flow.chat.message = 'two';
+            await flow.sendMessage();
+            expect(chatBotStore.requestStreamingChat).not.toHaveBeenCalled();
+            give();
+            await sending;
+            expect(contextFor).toHaveBeenCalledExactlyOnceWith('one');
+            expect(chatBotStore.requestStreamingChat).toHaveBeenCalledExactlyOnceWith({ chat_template: 'the template', tools: [], documents: [] });
+            expect(flow.chat.message).toBe('two');
         });
 
-        it('asks for no tools or documents that the app did not give', () => {
-            const { flow, chatBotStore } = make({ tools: null, documents: null });
-            flow.chat.message = 'hi';
-            flow.sendMessage();
-            expect(chatBotStore.requestStreamingChat).toHaveBeenCalledWith({ chat_template: 'the template', tools: null, documents: null });
+        it.each([
+            ['the chat is cleared', (m: ReturnType<typeof make>) => { m.history.splice(0); }],
+            ['the widget is taken away', (m: ReturnType<typeof make>) => { m.scope.stop(); }],
+        ])('asks for nothing when %s meanwhile, and is free again', async (_when, happen) => {
+            const m = make();
+            const give = held(m.contextFor);
+            m.flow.chat.message = 'hi';
+            const sending = m.flow.sendMessage();
+            happen(m);
+            give();
+            await sending;
+            expect(m.chatBotStore.requestStreamingChat).not.toHaveBeenCalled();
+            expect(m.flow.isChatBusy.value).toBe(false);
         });
     });
 
-    describe('the answer', () => {
-        it('is asked for with the template and what is close to the message, once its embeddings are there', () => {
-            const { flow, chatBotStore, vectorStore, history } = make({ useEmbeddings: true });
-            history.push({ id: 1, role: 'user', content: 'hi' });
-            flow.onUserEmbeddings({ embeddings: [1, 0] });
-            expect(chatBotStore.requestStreamingChat).toHaveBeenCalledWith({ chat_template: 'the template', tools: [{ name: 'close tool' }], documents: ['close document'] });
-            expect(history[0].embeddings).toEqual([1, 0]);
-            expect(vectorStore.retrieveTools).toHaveBeenCalledWith([1, 0], 0.8);
-            expect(vectorStore.retrieveDocuments).toHaveBeenCalledWith([1, 0], 0.8);
+    describe('asking again', () => {
+        const conversation = [{ id: 1, role: 'user', content: 'first' }, { id: 2, role: 'assistant', content: 'a' }, { id: 3, role: 'user', content: 'second' }, { id: 4, role: 'info', content: 'i' }, { id: 5, role: 'assistant', content: 'b' }];
+
+        it('asks with what is for the question before that answer', async () => {
+            const { flow, chatBotStore, contextFor, found, history } = make();
+            history.push(...conversation);
+            await flow.regenerate(2);
+            expect(contextFor).toHaveBeenLastCalledWith('first');
+            flow.finish();
+            await flow.regenerate(5);
+            expect(contextFor).toHaveBeenLastCalledWith('second');
+            expect(chatBotStore.requestRegenerate).toHaveBeenLastCalledWith(5, { chat_template: 'the template', ...found });
         });
 
-        it('is asked for again with the template and what is close to the message before it', () => {
-            const { flow, chatBotStore, history } = make({ useEmbeddings: true });
-            history.push({ id: 1, role: 'user', content: 'hi', embeddings: [1, 0] }, { id: 2, role: 'assistant', content: 'hello' });
-            flow.regenerate(2);
-            expect(chatBotStore.requestRegenerate).toHaveBeenCalledWith(2, { chat_template: 'the template', tools: [{ name: 'close tool' }], documents: ['close document'] });
+        it('asks for nothing when the chat is cleared meanwhile', async () => {
+            const { flow, chatBotStore, contextFor, history } = make();
+            history.push(...conversation);
+            const give = held(contextFor);
+            const asking = flow.regenerate(5);
+            history.splice(0);
+            give();
+            await asking;
+            expect(chatBotStore.requestRegenerate).not.toHaveBeenCalled();
+            expect(flow.isChatBusy.value).toBe(false);
         });
 
-        it('is asked for again with every tool when the message has no embeddings, or they are off', () => {
-            const { flow, chatBotStore, vectorStore, history } = make({ useEmbeddings: true });
-            history.push({ id: 1, role: 'user', content: 'hi' }, { id: 2, role: 'assistant', content: 'hello' });
-            flow.regenerate(2);
-            expect(chatBotStore.requestRegenerate).toHaveBeenCalledWith(2, { chat_template: 'the template', tools: vectorStore.getTools, documents: ['all documents'] });
-        });
-
-        it('takes the last message as the one before when the one to redo is not there', () => {
-            const { flow, vectorStore, history } = make({ useEmbeddings: true });
-            history.push({ id: 1, role: 'user', content: 'hi', embeddings: [1, 0] }, { id: 2, role: 'assistant', content: 'hello', embeddings: [0, 1] });
-            flow.regenerate(99);
-            expect(vectorStore.retrieveTools).toHaveBeenCalledWith([0, 1], 0.8);
-        });
-
-        it('does not start when the model is not loaded or when it is busy', () => {
+        it('does not start when the model is not loaded or when it is busy', async () => {
             const unloaded = make({ loaded: false });
-            unloaded.flow.regenerate(1);
+            await unloaded.flow.regenerate(1);
             expect(unloaded.errorStore.push).toHaveBeenCalledOnce();
             expect(unloaded.chatBotStore.requestRegenerate).not.toHaveBeenCalled();
             const busy = make();
             busy.flow.chat.processingMessage = true;
-            busy.flow.regenerate(1);
+            await busy.flow.regenerate(1);
             expect(busy.chatBotStore.requestRegenerate).not.toHaveBeenCalled();
         });
     });
@@ -156,37 +153,6 @@ describe('useChatFlow', () => {
             flow.onStream('<think>still');
             expect(flow.pending.value.thinking).toBe(true);
             expect(flow.pendingShown.value).toBe(true);
-        });
-    });
-
-    describe('the embeddings of the tools and documents', () => {
-        it('count down as they arrive, and the chat is busy until the last one', () => {
-            const { flow, vectorStore } = make({ useEmbeddings: true });
-            flow.computeEmbeddings();
-            expect(flow.chat.pendingEmbeddings).toBe(2);
-            expect(flow.isChatBusy.value).toBe(true);
-            flow.onToolEmbeddings({ text: 'a tool', embeddings: [1] });
-            flow.onDocumentEmbeddings({ text: 'd', embeddings: [1] });
-            expect(vectorStore.addToolEmbeddings).toHaveBeenCalledWith('a tool', [1]);
-            expect(vectorStore.addDocumentEmbeddings).toHaveBeenCalledWith('d', [1]);
-            expect(flow.isChatBusy.value).toBe(false);
-        });
-
-        it('are computed once, until they are forgotten', () => {
-            const { flow, chatBotStore } = make({ useEmbeddings: true });
-            flow.computeEmbeddings();
-            flow.computeEmbeddings();
-            expect(chatBotStore.requestEmbeddings).toHaveBeenCalledTimes(2); // tools and documents, once
-            flow.forgetEmbeddings();
-            flow.computeEmbeddings();
-            expect(chatBotStore.requestEmbeddings).toHaveBeenCalledTimes(4);
-        });
-
-        it('are not computed when the option is off', () => {
-            const { flow, chatBotStore } = make({ useEmbeddings: false });
-            flow.computeEmbeddings();
-            expect(chatBotStore.requestEmbeddings).not.toHaveBeenCalled();
-            expect(flow.chat.computedEmbeddings).toBe(false);
         });
     });
 });

@@ -31,6 +31,10 @@ export default class WorkerManager{
         }
         this.factories.set(name, factory);
     }
+    /** whether a request to this worker has where to go */
+    canRun(name: string): boolean{
+        return this.workers.has(name) || this.factories.has(name);
+    }
     /**
      * @brief Returns the worker, building it with its factory if it does not exist yet.
      * @param name {String} The name of the worker.

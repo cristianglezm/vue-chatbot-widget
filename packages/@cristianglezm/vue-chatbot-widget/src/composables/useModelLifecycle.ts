@@ -1,6 +1,7 @@
 import { computed } from 'vue';
 import type { useChatBotStore } from '../stores/ChatBotStore';
 import type { useKokoroStore } from '../stores/KokoroStore';
+import type { useEmbeddingStore } from '../stores/EmbeddingStore';
 import type { Channel } from './useListeners';
 
 /** how long the app has to be done with what it is showing before the progress dialog takes the screen */
@@ -12,10 +13,7 @@ export interface ModelLifecycleDeps {
     chatBotStore: ReturnType<typeof useChatBotStore>;
     kokoroStore: ReturnType<typeof useKokoroStore>;
     options: { generateSpeech: boolean };
-    /** the embeddings of the tools and documents are made by the model that is loaded: they are asked for again with a remote one */
-    computeEmbeddings: () => void;
-    /** and they are forgotten when the model that made them goes */
-    forgetEmbeddings: () => void;
+    embeddingStore: Pick<ReturnType<typeof useEmbeddingStore>, 'requestModelLoad'>;
     listen: <E>(channel: Channel, event: string, handler: (payload: E) => void) => void;
     later: (fn: () => void, ms: number) => void;
 }
@@ -27,7 +25,7 @@ export interface ModelLifecycleDeps {
  * not made to download a model that they had not asked for. A load goes through the progress dialog of the app (it asks for
  * `ChatBotWidget#requestMultiProgressBar` and the dialog calls back), a moment after it is asked for.
  */
-export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options, computeEmbeddings, forgetEmbeddings, listen, later }: ModelLifecycleDeps) {
+export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options, embeddingStore, listen, later }: ModelLifecycleDeps) {
     const isChatBotOnline = computed(() => chatBotStore.hasModelLoaded);
 
     /** the chat: from the browser to a server and back */
@@ -35,20 +33,18 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
         const wasLocal = chatBotStore.isLocal;
         const wasLoaded = chatBotStore.hasModelLoaded;
         if(wasLocal && wasLoaded){
-            forgetEmbeddings();
             // reset local model when user changes to remote, asked before the change: a store that is not local ignores it
             chatBotStore.requestReset();
         }
         chatBotStore.isLocal = !wasLocal;
         chatBotStore.saveIsLocal();
         if(!wasLocal && wasLoaded){
-            forgetEmbeddings();
             // reload local model when user changes to local
             emitter.emit('ChatBotWidget#loadChatBotModel');
         }
     };
 
-    /** the voice, the same way (it has no embeddings) */
+    /** the voice, the same way */
     const togglePanelKokoro = () => {
         const wasLocal = kokoroStore.isLocal;
         const wasLoaded = kokoroStore.hasModelLoaded;
@@ -70,7 +66,6 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
             }
         }else{
             chatBotStore.requestModelLoad();
-            computeEmbeddings();
         }
         if(!kokoroStore.hasModelLoaded && options.generateSpeech){
             kokoroStore.requestModelLoad();
@@ -92,6 +87,7 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
         };
         listen(emitter, 'ChatBotWidget#loadChatBotModel', progressFor('downloading or loading chatbot model', (force) => chatBotStore.requestModelLoad(force)));
         listen(emitter, 'ChatBotWidget#loadKokoroModel', progressFor('downloading or loading Kokoro model', (force) => kokoroStore.requestModelLoad(force)));
+        listen(emitter, 'ChatBotWidget#loadEmbeddingModel', progressFor('downloading or loading embeddings model', (force) => embeddingStore.requestModelLoad(force)));
     };
 
     return { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenForLoads };

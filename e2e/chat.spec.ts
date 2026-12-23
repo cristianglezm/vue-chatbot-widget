@@ -13,7 +13,6 @@ test.describe('chat', () => {
     await expect(widget.root.locator('.message-bubble').first()).toHaveText('Hello, I have a simple system prompt, what can I do for you?');
     await widget.ask('one');
     await widget.ask('two');
-    // the info message "computing the embeddings" of the first send is a tracked issue (plan, "Tracked, not fixed")
     expect((await widget.conversation()).slice(1)).toEqual([
       ['user', 'one'], ['assistant', 'Fake reply to: one'],
       ['user', 'two'], ['assistant', 'Fake reply to: two'],

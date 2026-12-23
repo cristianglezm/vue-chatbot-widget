@@ -1,11 +1,7 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect, vi, beforeAll, beforeEach, afterEach } from 'vitest';
 import { flushPromises, type VueWrapper } from '@vue/test-utils';
 import mitt from 'mitt';
-import { createPinia, setActivePinia } from 'pinia';
 import { FakeWorker } from './helpers/FakeWorker';
-import { mountWithPinia } from './helpers/mountWithPinia';
-import EmbeddingOptions from '../src/components/EmbeddingOptions.vue';
-import { useEmbeddingStore } from '../src/stores/EmbeddingStore';
 
 // the files that the fake Cache Storage has, and what was asked about them
 const cache = vi.hoisted(() => ({ files: 0, has: false, hasFiles: vi.fn() }));
@@ -19,6 +15,20 @@ vi.mock('../src/stores/CacheManager', () => ({
 vi.mock('../src/stores/AIUtils', async (original) => ({ ...await original<object>(), isGPUAvailable: () => false }));
 
 const emitter = mitt();
+// the test files share one module registry, and the widget's tests load these too: they are imported after a reset, so that
+// they are bound to the mocks of this file
+let createPinia: typeof import('pinia').createPinia;
+let setActivePinia: typeof import('pinia').setActivePinia;
+let mountWithPinia: typeof import('./helpers/mountWithPinia').mountWithPinia;
+let EmbeddingOptions: typeof import('../src/components/EmbeddingOptions.vue').default;
+let useEmbeddingStore: typeof import('../src/stores/EmbeddingStore').useEmbeddingStore;
+beforeAll(async () => {
+    vi.resetModules();
+    ({ createPinia, setActivePinia } = await import('pinia'));
+    ({ mountWithPinia } = await import('./helpers/mountWithPinia'));
+    ({ default: EmbeddingOptions } = await import('../src/components/EmbeddingOptions.vue'));
+    ({ useEmbeddingStore } = await import('../src/stores/EmbeddingStore'));
+});
 let wrapper: VueWrapper | undefined;
 let worker: FakeWorker;
 const show = async (props: Record<string, unknown> = {}) => {

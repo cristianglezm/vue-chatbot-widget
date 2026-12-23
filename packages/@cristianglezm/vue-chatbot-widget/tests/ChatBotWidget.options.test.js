@@ -35,7 +35,7 @@ describe('ChatBotWidget: options, panels and config', () => {
         it('changing one saves all of them', async () => {
             const wrapper = await h.mountWidget({ options: { generateSpeech: false, useEmbeddings: false, threshold: 0.8 } });
             await checkbox(wrapper, 'generateSpeech').setValue(true);
-            expect(saved()).toEqual({ generateSpeech: true, useEmbeddings: false, threshold: 0.8 });
+            expect(saved()).toEqual({ generateSpeech: true, useEmbeddings: false, threshold: 0.8, maxResults: '' });
         });
 
         it('the next widget starts with what was saved', async () => {
@@ -145,11 +145,8 @@ describe('ChatBotWidget: options, panels and config', () => {
             const wrapper = await h.mountWidget({ options: { useEmbeddings: true, threshold: 0.8 }, props: { tools, ...config({ threshold: 0 }) } });
             await h.open(wrapper);
             await h.type(wrapper, 'hello');
-            await h.send(wrapper); // computes the embeddings first
-            h.chatbot.reply({ jobType: 'embeddings', type: 'tool', text: 'get the weather', embeddings: [0, 1] });
-            await nextTick();
             await h.send(wrapper);
-            h.chatbot.reply({ jobType: 'embeddings', type: 'user', text: 'hello', embeddings: [1, 0] }); // similarity 0
+            await h.embed(([text]) => (text === 'q' ? [1, 0] : [0, 1])); // similarity 0
             expect(h.sent(h.chatbot, 'streaming')[0].tools).toEqual(tools);
         });
 

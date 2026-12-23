@@ -32,6 +32,7 @@ export const useWidgetHarness = () => {
             ...await import('../../src/stores/KokoroStore'),
             ...await import('../../src/stores/ErrorStore'),
             ...await import('../../src/stores/vectorStore'),
+            ...await import('../../src/stores/EmbeddingStore'),
         };
         h.ChatBotWidget = (await import('../../src/components/ChatBotWidget.vue')).default;
         // jsdom has none of these
@@ -49,11 +50,15 @@ export const useWidgetHarness = () => {
         h.setActivePinia(h.createPinia());
         h.emitter = h.mitt();
         h.wrappers = [];
+        h.answered = 0;
         h.chatStore = h.stores.useChatBotStore();
         h.kokoroStore = h.stores.useKokoroStore();
         h.errorStore = h.stores.useErrorStore();
         h.vector = h.stores.useVectorStore();
+        h.embeddingStore = h.stores.useEmbeddingStore();
         h.chatbot = new FakeWorker();
+        h.embedder = new FakeWorker();
+        h.embeddingStore.wm.addWorker('embeddings', h.embedder);
         h.kokoro = new FakeWorker();
         // replaces the worker of the (module level) worker manager, its handlers stay
         h.chatStore.wm.addWorker('chatbot', h.chatbot);
@@ -83,6 +88,24 @@ export const useWidgetHarness = () => {
     h.sent = (worker, ...jobTypes) => worker.posted.filter((m) => jobTypes.includes(m.jobType));
     h.bubbles = (wrapper) => wrapper.findAll('.message-bubble').map((b) => b.text());
     h.busy = (wrapper) => wrapper.find('textarea').element.disabled;
+    // answers what the embeddings worker was asked until it is asked no more: `vectorOf` says the vector of a text, by its
+    // first numbers (the rest of the 384 are zeros). Gives back the texts, one list per request.
+    h.embed = async (vectorOf = () => [1, 0]) => {
+        const asked = [];
+        for(let idle = 0; idle < 20; idle++){
+            await vi.advanceTimersByTimeAsync(0);
+            const next = h.sent(h.embedder, 'embed', 'rEmbed')[h.answered];
+            if(next){
+                h.answered++;
+                idle = 0;
+                asked.push(next.texts);
+                const vectors = next.texts.map((text) => [...vectorOf(text), ...new Array(384).fill(0)].slice(0, 384));
+                h.embedder.reply({ jobType: 'vectors', id: next.id, vectors });
+            }
+        }
+        await nextTick();
+        return asked;
+    };
 
     return h;
 };

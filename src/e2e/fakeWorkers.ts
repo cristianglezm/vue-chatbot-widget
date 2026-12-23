@@ -1,7 +1,7 @@
 /**
- * Scripted stand-ins for the two workers, for the e2e tests: the real UI, the real stores, no model download.
+ * Scripted stand-ins for the workers, for the e2e tests: the real UI, the real stores, no model download.
  * The demo uses them when the page is opened with `?fakeWorkers` (see main.ts); they speak the worker protocol
- * of `chatbot.worker.ts` and `kokoro.worker.ts` and nothing else.
+ * of `chatbot.worker.ts`, `kokoro.worker.ts` and `embeddings.worker.ts` and nothing else.
  *
  * Handy model ids: `fake/fail` makes the load fail, `fake/slow` loads slowly (to see the progress modal).
  * Handy messages: `/raw <text>` is answered with exactly `<text>` (ie: a tool call), `/fail` makes the job fail.
@@ -114,6 +114,26 @@ export class FakeChatBotWorker extends ScriptedWorker {
     }
 }
 
+export class FakeEmbeddingsWorker extends ScriptedWorker {
+    protected name = 'embeddings';
+    protected jobs: Record<string, Handler> = {
+        loadModel: (data) => this.loadModel(data),
+        reset: () => {},
+        embed: (data) => this.vectors(data),
+        rEmbed: (data) => this.vectors(data),
+    };
+    private vectors(data: any){
+        const vectors = (data.texts as string[]).map((text) => {
+            // deterministic, and as long as the vectors of the default model
+            const vector = new Array(384).fill(0);
+            for(let i = 0; i < text.length; i++) vector[i % 8] += text.charCodeAt(i);
+            const norm = Math.hypot(...vector) || 1;
+            return vector.map((v) => v / norm);
+        });
+        this.reply({ jobType: 'vectors', id: data.id, vectors });
+    }
+}
+
 /** 0.1 s of silence, a valid WAV file. */
 const silentWav = () => {
     const sampleRate = 8000, samples = 800;
@@ -150,4 +170,5 @@ export class FakeKokoroWorker extends ScriptedWorker {
 export const fakeWorkers = {
     chatbot: () => new FakeChatBotWorker() as unknown as Worker,
     kokoro: () => new FakeKokoroWorker() as unknown as Worker,
+    embeddings: () => new FakeEmbeddingsWorker() as unknown as Worker,
 };

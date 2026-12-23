@@ -47,7 +47,7 @@
           />
           <CheckboxField
             v-model="data.options.useEmbeddings" class="option-box" input-id="useEmbeddings" label="Use Embeddings: "
-            tooltip="if checked it will use embeddings. (it can use a bit more memory)" @change="onChange"
+            tooltip="if checked, only the tools and documents close to your message are given to the model. It uses a small model of its own." @change="onEmbeddingsChange"
           />
           <DetailsPanel summary="LLM Options">
             <SwitchPanel :mode="ChatBotStore.isLocal" :left="'Model Options'" :right="'Remote Options'" @on-change="togglePanelLLM">
@@ -68,6 +68,12 @@
                 <TTSRemoteOptions />
               </template>
             </SwitchPanel>
+          </DetailsPanel>
+          <DetailsPanel v-if="data.options.useEmbeddings" summary="Embeddings Options">
+            <EmbeddingOptions
+              v-model:threshold="data.options.threshold" v-model:max-results="data.options.maxResults"
+              :emitter="emitter" @change="onChange"
+            />
           </DetailsPanel>
         </div>
       </ModalDialog>
@@ -245,6 +251,9 @@ import { useModelLifecycle } from '../composables/useModelLifecycle';
 import { applyWidgetConfig } from '../services/widgetConfig';
 import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
+import { useEmbeddingStore } from '../stores/EmbeddingStore';
+import { useRetrieval } from '../composables/useRetrieval';
+import EmbeddingOptions from './EmbeddingOptions.vue';
 import { useWidgetPlacement } from '../composables/useWidgetPlacement';
 import SwitchPanel from './SwitchPanel.vue';
 import ChatBotModelOptions from './ChatBotModelOptions.vue';
@@ -269,6 +278,7 @@ const ErrorStore = useErrorStore();
 const ChatBotStore = useChatBotStore();
 const KokoroStore = useKokoroStore();
 const vectorStore = useVectorStore();
+const EmbeddingStore = useEmbeddingStore();
 defineOptions({
     shadow: true
 });
@@ -334,14 +344,14 @@ const data = reactive({
         generateSpeech: false,
         useEmbeddings: true,
         threshold: 0.8,
+        maxResults: '',
     }),
 });
 
+const { contextFor } = useRetrieval({ props, options: data.options, vectorStore, embeddingStore: EmbeddingStore, errorStore: ErrorStore, emitter: props.emitter });
 const {
-    chat, pending, pendingShown, isChatBusy,
-    sendMessage, regenerate, computeEmbeddings, forgetEmbeddings,
-    onUserEmbeddings, onDocumentEmbeddings, onToolEmbeddings, onStream, finish,
-} = useChatFlow({ props, options: data.options, chatBotStore: ChatBotStore, vectorStore, errorStore: ErrorStore });
+    chat, pending, pendingShown, isChatBusy, sendMessage, regenerate, onStream, finish,
+} = useChatFlow({ props, chatBotStore: ChatBotStore, errorStore: ErrorStore, contextFor });
 const {
     processing: processingAudio, requestAudio, onResponse: onAudioResponse, onChunk: onAudioChunk, onChunkDone: onAudioChunkDone,
     speakAnswer, attach: attachAudioPlayer, detach: detachAudioPlayer,
@@ -355,11 +365,18 @@ const isBusy = computed(() => {
 // what the widget registers is taken away when it is unmounted, and nothing else (the emitter is the app's)
 const { listen, later, dispose } = useListeners();
 const { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenForLoads } = useModelLifecycle({
-    emitter: props.emitter, chatBotStore: ChatBotStore, kokoroStore: KokoroStore, options: data.options, computeEmbeddings, forgetEmbeddings, listen, later,
+    emitter: props.emitter, chatBotStore: ChatBotStore, kokoroStore: KokoroStore, options: data.options, embeddingStore: EmbeddingStore, listen, later,
 });
 const onChange = () => {
     ChatBotStore.settings.save(ChatBotStore.settings.widgetKey, toRaw(data.options));
 }
+// a model that is not used does not stay in memory
+const onEmbeddingsChange = () => {
+    onChange();
+    if(!data.options.useEmbeddings){
+        EmbeddingStore.requestReset();
+    }
+};
 const toggleOptions = () => {
     if(!props.editable){
         return;
@@ -397,14 +414,11 @@ onMounted(() => {
         props.emitter.emit(e.eventName, e.event);
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
-        if("ChatBotModelOptions#updateBtnTitle" === e.eventName){
-            computeEmbeddings();
-        }
         props.emitter.emit(e.eventName, e.event);
     });
-    listen(ChatBotStore.channel, 'ChatBotWidget#userEmbeddings', onUserEmbeddings);
-    listen(ChatBotStore.channel, 'ChatBotWidget#documentEmbeddings', onDocumentEmbeddings);
-    listen(ChatBotStore.channel, 'ChatBotWidget#toolEmbeddings', onToolEmbeddings);
+    listen(EmbeddingStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
+        props.emitter.emit(e.eventName, e.event);
+    });
     listen(ChatBotStore.channel, 'ChatBotWidget#done', async () => {
         finish();
         await speakAnswer();

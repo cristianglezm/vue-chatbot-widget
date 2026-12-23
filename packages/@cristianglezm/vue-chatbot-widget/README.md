@@ -37,15 +37,27 @@ them instead, you only have to import them with `?worker` (vite) and hand over a
 ```javascript
 import ChatBotWorker from '@cristianglezm/vue-chatbot-widget/workers/chatbot.worker?worker';
 import KokoroWorker from '@cristianglezm/vue-chatbot-widget/workers/kokoro.worker?worker';
+import EmbeddingsWorker from '@cristianglezm/vue-chatbot-widget/workers/embeddings.worker?worker';
 
 const workers = {
     chatbot: () => new ChatBotWorker(), // needed to chat, local or remote models
     kokoro: () => new KokoroWorker(),   // only needed for text to speech
+    embeddings: () => new EmbeddingsWorker(), // only needed for "Use Embeddings"
 };
 ```
 
 A worker is created the first time something is sent to it, so a worker you never use is never started.
 If something needs a worker that was not provided you get an error in the `ErrorModal` telling you which one.
+
+### Embeddings
+
+With "Use Embeddings" checked (the default) only the tools and documents that are close to a message are given to the model.
+They are found with a small model of their own (`Xenova/multilingual-e5-small`, or a server's `/v1/embeddings`), which is
+loaded when a message first needs it. The vectors are cached in the browser, so a text is embedded once.
+
+Without `workers.embeddings` every tool and document is given to the model, and a warning is written to the console.
+
+> **Upgrading:** the chat model no longer makes the embeddings. Add the `embeddings` worker to keep the search.
 
 ### Setup
 
@@ -59,6 +71,7 @@ import { createPinia } from 'pinia';
 import ChatBotPlugin from '@cristianglezm/vue-chatbot-widget';
 import ChatBotWorker from '@cristianglezm/vue-chatbot-widget/workers/chatbot.worker?worker';
 import KokoroWorker from '@cristianglezm/vue-chatbot-widget/workers/kokoro.worker?worker';
+import EmbeddingsWorker from '@cristianglezm/vue-chatbot-widget/workers/embeddings.worker?worker';
 import './style.css'
 
 import App from './App.vue'
@@ -73,6 +86,7 @@ app.use(ChatBotPlugin, {
     workers: {
         chatbot: () => new ChatBotWorker(),
         kokoro: () => new KokoroWorker(),
+        embeddings: () => new EmbeddingsWorker(),
     },
 });
 app.mount('#app')

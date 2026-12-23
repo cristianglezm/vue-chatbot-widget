@@ -107,6 +107,10 @@ export const useEmbeddingStore = defineStore('EmbeddingStore', {
         },
     },
     actions: {
+        /** whether the app gave a worker to ask */
+        hasWorker(){
+            return this.wm.canRun('embeddings');
+        },
         registerWorker(factory: WorkerFactory){
             this.wm.registerFactory('embeddings', factory);
         },

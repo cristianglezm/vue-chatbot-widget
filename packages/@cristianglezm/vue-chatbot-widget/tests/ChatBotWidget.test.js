@@ -21,6 +21,7 @@ beforeAll(async () => {
         ...await import('../src/stores/KokoroStore'),
         ...await import('../src/stores/ErrorStore'),
         ...await import('../src/stores/vectorStore'),
+        ...await import('../src/stores/EmbeddingStore'),
     };
     ChatBotWidget = (await import('../src/components/ChatBotWidget.vue')).default;
 });
@@ -73,6 +74,7 @@ describe('ChatBotWidget', () => {
         chatbot = new FakeWorker();
         kokoro = new FakeWorker();
         // replaces the worker of the (module level) worker manager, its handlers stay
+        stores.useEmbeddingStore();
         chatStore.wm.addWorker('chatbot', chatbot);
         kokoroStore.wm.addWorker('kokoro', kokoro);
     });
@@ -256,178 +258,6 @@ describe('ChatBotWidget', () => {
                 await type(wrapper, 'konnichiwa');
                 await press(wrapper, { key: 'Enter', isComposing: true });
                 expect(sent(chatbot, 'streaming')).toHaveLength(0);
-            });
-        });
-    });
-
-    describe('with embeddings', () => {
-        const tools = [{ name: 'weather', description: 'get the weather' }];
-        const documents = [{ title: 'doc', content: 'text' }];
-        const embed = (type, text, embeddings) => chatbot.reply({ jobType: 'embeddings', type, text, embeddings });
-
-        it('the first send computes the embeddings of tools and documents instead, and keeps the message', async () => {
-            const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { tools, documents } });
-            await open(wrapper);
-            await type(wrapper, 'hello');
-            await send(wrapper);
-            expect(sent(chatbot, 'embeddings').map((m) => [m.type, m.texts])).toEqual([['tool', ['get the weather']], ['document', ['doc']]]);
-            expect(sent(chatbot, 'streaming')).toEqual([]);
-            expect(chatStore.getLastMessage()).toMatchObject({ role: 'info', content: 'I am computing the embeddings, please wait.' });
-            expect(wrapper.find('textarea').element.value).toBe('hello');
-        });
-
-        it('it is busy until all of them are computed', async () => {
-            const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { tools, documents } });
-            await open(wrapper);
-            await type(wrapper, 'hello');
-            await send(wrapper);
-            expect(wrapper.find('textarea').element.disabled).toBe(true);
-            embed('tool', 'get the weather', [1, 0]);
-            await nextTick();
-            expect(wrapper.find('textarea').element.disabled).toBe(true);
-            embed('document', 'doc', [0, 1]);
-            await nextTick();
-            expect(wrapper.find('textarea').element.disabled).toBe(false);
-            expect(vector.getToolsEmbeddings()).toEqual([{ key: 'get the weather', embeddings: [1, 0] }]);
-        });
-
-        it('then the message is embedded, and the answer is asked with the tools and documents that are close', async () => {
-            const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { tools, documents } });
-            await open(wrapper);
-            await type(wrapper, 'hello');
-            await send(wrapper);
-            embed('tool', 'get the weather', [1, 0]);
-            embed('document', 'doc', [0, 1]);
-            await nextTick();
-            await send(wrapper); // the message is still in the box
-            expect(sent(chatbot, 'embeddings').at(-1)).toMatchObject({ type: 'user', texts: ['hello'] });
-            expect(sent(chatbot, 'streaming')).toEqual([]);
-
-            embed('user', 'hello', [1, 0]); // close to the tool, orthogonal to the document
-            expect(sent(chatbot, 'streaming')).toHaveLength(1);
-            expect(sent(chatbot, 'streaming')[0].tools).toEqual(tools);
-            expect(sent(chatbot, 'streaming')[0].documents).toEqual([]);
-            expect(chatStore.getLastMessage().embeddings).toEqual([1, 0]);
-        });
-
-        describe('with nothing to embed', () => {
-            it('the first send is sent, not swallowed, and nothing is computed or said', async () => {
-                const wrapper = await mountWidget({ options: { useEmbeddings: true } });
-                await open(wrapper);
-                await type(wrapper, 'hello');
-                await send(wrapper);
-                expect(sent(chatbot, 'embeddings')).toEqual([]);
-                expect(sent(chatbot, 'streaming')).toHaveLength(1);
-                expect(chatStore.getChatHistory.some((m) => m.content === 'I am computing the embeddings, please wait.')).toBe(false);
-                expect(chatStore.getChatHistory.at(-1)).toMatchObject({ role: 'user', content: 'hello' });
-                expect(wrapper.find('textarea').element.value).toBe('');
-            });
-
-            it('empty lists of tools and documents are nothing to embed too', async () => {
-                const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { tools: [], documents: [] } });
-                await open(wrapper);
-                await type(wrapper, 'hello');
-                await send(wrapper);
-                expect(sent(chatbot, 'embeddings')).toEqual([]);
-                expect(sent(chatbot, 'streaming')).toHaveLength(1);
-            });
-
-            it('only the kind that has something is computed, and the chat is free when that arrives', async () => {
-                const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { tools } });
-                await open(wrapper);
-                await type(wrapper, 'hello');
-                await send(wrapper);
-                expect(sent(chatbot, 'embeddings').map((m) => m.type)).toEqual(['tool']);
-                embed('tool', 'get the weather', [1, 0]);
-                await nextTick();
-                expect(wrapper.find('textarea').element.disabled).toBe(false);
-            });
-
-            it('and the same for documents alone', async () => {
-                const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { documents } });
-                await open(wrapper);
-                await type(wrapper, 'hello');
-                await send(wrapper);
-                expect(sent(chatbot, 'embeddings').map((m) => m.type)).toEqual(['document']);
-                embed('document', 'doc', [0, 1]);
-                await nextTick();
-                await send(wrapper);
-                embed('user', 'hello', [0, 1]);
-                expect(sent(chatbot, 'streaming')[0].tools).toBeNull();
-                expect(sent(chatbot, 'streaming')[0].documents).toEqual(['doc']);
-            });
-
-            it('what the app did not give is not asked for with the message either', async () => {
-                const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { tools } });
-                await open(wrapper);
-                await type(wrapper, 'hello');
-                await send(wrapper);
-                embed('tool', 'get the weather', [1, 0]);
-                await nextTick();
-                await send(wrapper);
-                embed('user', 'hello', [1, 0]);
-                expect(sent(chatbot, 'streaming')[0].tools).toEqual(tools);
-                expect(sent(chatbot, 'streaming')[0].documents).toBeNull();
-            });
-        });
-
-        describe('when the embeddings do not match the ones that were computed', () => {
-            // the vectors of the tools are of another size than the one of the message: another model made them
-            const prepare = async () => {
-                const wrapper = await mountWidget({ options: { useEmbeddings: true }, props: { tools, documents } });
-                await open(wrapper);
-                await type(wrapper, 'hello');
-                await send(wrapper);
-                embed('tool', 'get the weather', [1, 0]);
-                embed('document', 'doc', [0, 1]);
-                await nextTick();
-                return wrapper;
-            };
-
-            it('the message is answered with every tool and document, and the error is said', async () => {
-                const wrapper = await prepare();
-                await send(wrapper);
-                embed('user', 'hello', [1, 0, 0]);
-                await nextTick();
-                expect(wrapper.errors).toEqual([]);
-                expect(errorStore.getErrors).toHaveLength(1);
-                expect(errorStore.getErrors[0]).toContain('do not match');
-                expect(sent(chatbot, 'streaming')).toHaveLength(1);
-                expect(sent(chatbot, 'streaming')[0].tools).toEqual(tools);
-                expect(sent(chatbot, 'streaming')[0].documents).toEqual(['doc']);
-            });
-
-            it('they are computed again at the next send', async () => {
-                const wrapper = await prepare();
-                await send(wrapper);
-                embed('user', 'hello', [1, 0, 0]);
-                chatbot.reply({ jobType: 'done' });
-                await nextTick();
-                const before = sent(chatbot, 'embeddings').length;
-                await type(wrapper, 'again');
-                await send(wrapper);
-                expect(sent(chatbot, 'embeddings').slice(before).map((m) => m.type)).toEqual(['tool', 'document']);
-                expect(sent(chatbot, 'streaming')).toHaveLength(1);
-            });
-
-            it('asking again for an answer does not leave the chat busy either', async () => {
-                const wrapper = await prepare();
-                await send(wrapper);
-                embed('user', 'hello', [1, 0]);
-                chatbot.reply({ jobType: 'response', response: [{ generated_text: [{ role: 'user', content: 'hello' }, { role: 'assistant', content: 'Hi!' }] }] });
-                chatbot.reply({ jobType: 'done' });
-                await nextTick();
-                chatStore.getChatHistory.find((m) => m.role === 'user').embeddings = [1, 0, 0];
-                const regenerate = wrapper.findAll('button').filter((b) => b.text() === 'Regenerate').at(-1);
-                await wrapper.findAll('.chat-message').at(-1).element.parentElement.dispatchEvent(new Event('mouseover'));
-                await regenerate.trigger('click');
-                await nextTick();
-                expect(wrapper.errors).toEqual([]);
-                expect(errorStore.getErrors[0]).toContain('do not match');
-                // the answer is asked for again, with every tool
-                expect(sent(chatbot, 'streaming')).toHaveLength(2);
-                expect(sent(chatbot, 'streaming').at(-1).tools).toEqual(tools);
-                expect(sent(chatbot, 'streaming').at(-1).documents).toEqual(['doc']);
             });
         });
     });

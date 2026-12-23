@@ -15,35 +15,32 @@ const make = ({ chat = fakeStore(true, false), voice = fakeStore(true, false), g
     const emitter = mitt<Record<string, unknown>>();
     const emitted: Array<[string, unknown]> = [];
     emitter.on('*', (type, payload) => emitted.push([String(type), payload]));
-    const computeEmbeddings = vi.fn();
-    const forgetEmbeddings = vi.fn();
+    const embeddings = { requestModelLoad: vi.fn(async () => {}) };
     const { listen, later, dispose } = useListeners();
     const api = useModelLifecycle({
         emitter,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         chatBotStore: chat as any, kokoroStore: voice as any,
-        options: { generateSpeech }, computeEmbeddings, forgetEmbeddings, listen, later,
+        options: { generateSpeech }, embeddingStore: embeddings, listen, later,
     });
-    return { api, emitter, emitted, chat, voice, computeEmbeddings, forgetEmbeddings, dispose };
+    return { api, emitter, emitted, chat, voice, embeddings, dispose };
 };
 
 describe('useModelLifecycle', () => {
     describe('the chat changes to a server', () => {
-        it('resets the model of the browser that is loaded, forgets the embeddings that it made, and saves the choice', () => {
-            const { api, chat, forgetEmbeddings, emitted } = make({ chat: fakeStore(true, true) });
+        it('resets the model of the browser that is loaded, and saves the choice', () => {
+            const { api, chat, emitted } = make({ chat: fakeStore(true, true) });
             api.togglePanelLLM();
             expect(chat.requestReset).toHaveBeenCalledOnce();
-            expect(forgetEmbeddings).toHaveBeenCalledOnce();
             expect(chat.isLocal).toBe(false);
             expect(chat.saveIsLocal).toHaveBeenCalledOnce();
             expect(emitted.filter(([t]) => t === 'ChatBotWidget#loadChatBotModel')).toEqual([]);
         });
 
         it('has nothing to reset when the model of the browser was not loaded', () => {
-            const { api, chat, forgetEmbeddings } = make({ chat: fakeStore(true, false) });
+            const { api, chat } = make({ chat: fakeStore(true, false) });
             api.togglePanelLLM();
             expect(chat.requestReset).not.toHaveBeenCalled();
-            expect(forgetEmbeddings).not.toHaveBeenCalled();
             expect(chat.isLocal).toBe(false);
             expect(chat.saveIsLocal).toHaveBeenCalledOnce();
         });
@@ -58,31 +55,44 @@ describe('useModelLifecycle', () => {
     });
 
     describe('the chat changes back to the browser', () => {
-        it('loads the model again only if one was loaded, and forgets the embeddings of the server', () => {
-            const { api, chat, forgetEmbeddings, emitted } = make({ chat: fakeStore(false, true) });
+        it('loads the model again only if one was loaded', () => {
+            const { api, chat, emitted } = make({ chat: fakeStore(false, true) });
             api.togglePanelLLM();
             expect(chat.isLocal).toBe(true);
-            expect(forgetEmbeddings).toHaveBeenCalledOnce();
             expect(emitted).toContainEqual(['ChatBotWidget#loadChatBotModel', undefined]);
             expect(chat.requestReset).not.toHaveBeenCalled();
         });
 
         it('does not make the person download a model that they did not ask for', () => {
-            const { api, forgetEmbeddings, emitted } = make({ chat: fakeStore(false, false) });
+            const { api, emitted } = make({ chat: fakeStore(false, false) });
             api.togglePanelLLM();
             expect(emitted).toEqual([]);
-            expect(forgetEmbeddings).not.toHaveBeenCalled();
+        });
+    });
+
+    describe('the embeddings', () => {
+        it('are loaded through the progress dialog when the app or their options ask', () => {
+            vi.useFakeTimers();
+            const { api, emitter, emitted, chat, embeddings } = make();
+            api.listenForLoads();
+            emitter.emit('ChatBotWidget#loadEmbeddingModel', { force: true });
+            vi.advanceTimersByTime(2000);
+            const request = emitted.find(([t]) => t === 'ChatBotWidget#requestMultiProgressBar')![1] as { title: string; onLoad: () => Promise<void> };
+            expect(request.title).toBe('downloading or loading embeddings model');
+            request.onLoad();
+            expect(embeddings.requestModelLoad).toHaveBeenCalledWith(true);
+            expect(chat.requestModelLoad).not.toHaveBeenCalled();
+            vi.useRealTimers();
         });
     });
 
     describe('the voice', () => {
         it('goes to a server resetting the model of the browser that was loaded', () => {
-            const { api, voice, forgetEmbeddings } = make({ voice: fakeStore(true, true) });
+            const { api, voice } = make({ voice: fakeStore(true, true) });
             api.togglePanelKokoro();
             expect(voice.requestReset).toHaveBeenCalledOnce();
             expect(voice.isLocal).toBe(false);
             expect(voice.saveIsLocal).toHaveBeenCalledOnce();
-            expect(forgetEmbeddings).not.toHaveBeenCalled();
         });
 
         it('comes back loading the model if it was loaded, and not if it was not', () => {
@@ -117,11 +127,10 @@ describe('useModelLifecycle', () => {
             expect(emitted).toEqual([]);
         });
 
-        it('a server is told to load, and the embeddings are asked for', () => {
-            const { api, chat, computeEmbeddings, emitted } = make({ chat: fakeStore(false, false) });
+        it('a server is told to load', () => {
+            const { api, chat, emitted } = make({ chat: fakeStore(false, false) });
             api.loadChatBot();
             expect(chat.requestModelLoad).toHaveBeenCalledOnce();
-            expect(computeEmbeddings).toHaveBeenCalledOnce();
             expect(emitted).toEqual([]);
         });
 

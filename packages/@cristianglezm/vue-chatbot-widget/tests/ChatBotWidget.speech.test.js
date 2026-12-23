@@ -287,6 +287,7 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             const id = lastId();
             wrapper.vm.$.setupState.regenerate(id);
             wrapper.vm.$.setupState.regenerate(id);
+            await nextTick();
             expect(h.sent(h.chatbot, 'streaming')).toHaveLength(1);
         });
 
@@ -294,42 +295,31 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             const wrapper = await h.mountWidget({ options: { useEmbeddings: false }, props: { tools, documents } });
             await conversation(wrapper);
             wrapper.vm.$.setupState.regenerate(lastId());
+            await nextTick();
             expect(h.sent(h.chatbot, 'streaming')[0]).toMatchObject({ tools, documents: ['doc a', 'doc b'] });
         });
 
         it('with embeddings, only the ones close to the question that came before', async () => {
             const wrapper = await h.mountWidget({ options: { useEmbeddings: true, threshold: 0.8 }, props: { tools, documents } });
-            h.vector.addToolEmbeddings('get the weather', [1, 0]);
-            h.vector.addToolEmbeddings('send an email', [0, 1]);
-            h.vector.addDocumentEmbeddings('doc a', [0, 1]);
-            h.vector.addDocumentEmbeddings('doc b', [1, 0]);
             await conversation(wrapper);
-            h.chatStore.getChatHistory.find((m) => m.content === 'what now?').embeddings = [1, 0];
             wrapper.vm.$.setupState.regenerate(lastId());
+            const asked = await h.embed((text) => (/weather|doc b|what now/.test(text) ? [1, 0] : [0, 1]));
+            expect(asked.at(-1)).toEqual(['what now?']);
             expect(h.sent(h.chatbot, 'streaming')[0]).toMatchObject({ tools: [tools[0]], documents: ['doc b'] });
-        });
-
-        it('with embeddings but none for that question, it falls back to all of them', async () => {
-            const wrapper = await h.mountWidget({ options: { useEmbeddings: true }, props: { tools, documents } });
-            await conversation(wrapper);
-            wrapper.vm.$.setupState.regenerate(lastId());
-            expect(h.sent(h.chatbot, 'streaming')[0]).toMatchObject({ tools, documents: ['doc a', 'doc b'] });
         });
     });
 
     describe('what the models tell the app', () => {
-        it('the chat model being ready is announced, and the embeddings are computed', async () => {
+        it('the chat model being ready is announced, and nothing is embedded until a message needs it', async () => {
             const tools = [{ name: 'weather', description: 'get the weather' }];
-            const wrapper = await h.mountWidget({ options: { useEmbeddings: true }, props: { tools }, loaded: false });
+            await h.mountWidget({ options: { useEmbeddings: true }, props: { tools }, loaded: false });
             const announced = vi.fn();
             h.emitter.on('ChatBotModelOptions#updateBtnTitle', announced);
             h.chatbot.reply({ jobType: 'updateBtnTitle', eventName: 'ChatBotModelOptions#updateBtnTitle', event: '' });
             await nextTick();
             expect(announced).toHaveBeenCalledOnce();
-            // nothing is asked for the documents: there are none
-            expect(h.sent(h.chatbot, 'embeddings').map((m) => [m.type, m.texts])).toEqual([['tool', ['get the weather']]]);
-            expect(h.chatStore.getLastMessage().content).toBe('I am computing the embeddings, please wait.');
-            expect(wrapper.exists()).toBe(true);
+            expect(h.chatbot.posted).toEqual([]);
+            expect(h.embedder.posted).toEqual([]);
         });
 
         it('the speech model being ready is announced, nothing to embed', async () => {
