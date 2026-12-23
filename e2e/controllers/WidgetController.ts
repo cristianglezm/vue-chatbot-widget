@@ -26,7 +26,8 @@ export class WidgetController {
   /** clicks the red dot; resolves when the model is "loaded" (the dot is green). */
   async load() {
     await this.led.click();
-    await expect(this.online).toBeVisible();
+    // a widget with tools loads the embeddings after the chat model, each after its own delay
+    await expect(this.online).toBeVisible({ timeout: 15_000 });
   }
 
   async openChat() {

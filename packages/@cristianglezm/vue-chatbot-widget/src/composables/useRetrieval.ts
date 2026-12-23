@@ -1,4 +1,4 @@
-import { toRaw } from 'vue';
+import { ref, toRaw } from 'vue';
 import { VectorCollection } from '../services/VectorCollection';
 import { documentText, toolId, toolText } from '../services/embeddingText';
 import { canonicalize, embeddingConfigId } from '../services/embeddingConfig';
@@ -14,8 +14,8 @@ export interface RetrievalDeps {
     vectorStore: ReturnType<typeof useVectorStore>;
     embeddingStore: ReturnType<typeof useEmbeddingStore>;
     errorStore: ReturnType<typeof useErrorStore>;
-    /** the emitter of the app: where the progress dialog is asked for */
-    emitter: { emit(event: string, payload?: unknown): void };
+    /** tells the person something, in the chat */
+    say: (text: string) => void;
 }
 
 /** What the model is told about: the tools, and the titles of the documents. `null` when the app gave none. */
@@ -43,10 +43,24 @@ const unmarked = (tool: WireTool): WireTool => {
  * be searched.
  *
  * The vectors are brought up to date before every search: a text that was embedded before is read from the cache, and another
- * model or server gives another set. The embedding model is loaded when a message first needs it.
+ * model or server gives another set. A model of the browser is never downloaded for a message: the person loads it.
  */
-export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, emitter }: RetrievalDeps) {
-    const provider = embeddingStore;
+export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, say }: RetrievalDeps) {
+    /** the vectors of tools and documents are being made: it can take a while on a slow machine */
+    const computing = ref(false);
+    let told = false;
+    // the collections only make vectors of what they do not have yet: the first one of an update is what says that there is work
+    const provider = {
+        get config(){ return embeddingStore.config; },
+        embed: (kind: 'document' | 'query', texts: string[]) => {
+            computing.value = true;
+            if(!told){
+                told = true;
+                say('I am computing the embeddings, please wait.');
+            }
+            return embeddingStore.embed(kind, texts);
+        },
+    };
     const tools = new VectorCollection<WireTool>({ provider, cache: embeddingStore.vectors, id: toolId, chunks: (tool) => [toolText(tool)], always: isAlways });
     const documents = new VectorCollection<{ title: string; always: boolean }>({
         provider, cache: embeddingStore.vectors, id: (document) => document.title, chunks: (document) => [documentText(document)],
@@ -55,6 +69,7 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
     // the configuration that the cache was last cleared of the others for
     let prunedFor = '';
     let warned = false;
+    let toldNotLoaded = false;
 
     const everything = (): ChatContext => ({
         tools: props.tools ? vectorStore.getTools as unknown as WireTool[] : null,
@@ -65,13 +80,30 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
     const pinnedTitles = () => new Set((props.documents as Array<{ title: string }> | null | undefined)?.filter(isAlways).map((d) => d.title));
     const forModel = ({ tools, documents }: ChatContext): ChatContext => ({ tools: tools?.map(unmarked) ?? null, documents });
 
+    const sync = async () => {
+        const all = everything();
+        const pinned = pinnedTitles();
+        told = false;
+        try{
+            await tools.sync(all.tools ?? []);
+            await documents.sync((all.documents ?? []).map((title) => ({ title, always: pinned.has(title) })));
+        }finally{
+            computing.value = false;
+        }
+    };
+    // one at a time: two at once would say that they are computing twice
+    let syncing: Promise<unknown> = Promise.resolve();
+    const update = (): Promise<void> => {
+        const run = syncing.then(sync);
+        syncing = run.catch(() => {});
+        return run;
+    };
+
     const search = async (message: string): Promise<ChatContext> => {
         const all = everything();
         const config = embeddingStore.config;
         const named = canonicalize(config);
-        await tools.sync(all.tools ?? []);
-        const pinned = pinnedTitles();
-        await documents.sync((all.documents ?? []).map((title) => ({ title, always: pinned.has(title) })));
+        await update();
         // the question has to be embedded by what embedded the rest (nothing is awaited between this and the call)
         if(canonicalize(embeddingStore.config) !== named){
             throw new Error('the options of the embeddings changed while the tools and documents were embedded');
@@ -92,36 +124,51 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
         };
     };
 
-    const find = async (message: string): Promise<ChatContext> => {
-        const all = everything();
+    // whether there is anything to search, and someone to ask
+    const canSearch = (all: ChatContext) => {
         if(!options.useEmbeddings || !(all.tools?.length || all.documents?.length)){
-            return all;
+            return false;
         }
         if(!embeddingStore.hasWorker()){
             if(!warned){
                 warned = true;
                 console.warn('vue-chatbot-widget: no embeddings worker was given (`workers.embeddings` of the plugin), every tool and document is used.');
             }
+            return false;
+        }
+        return true;
+    };
+    // a server has nothing to download; the model of the browser is only loaded when the person asks for it
+    const isAsked = () => !embeddingStore.isLocal || embeddingStore.isAvailable;
+    const failed = (error: unknown) => {
+        const reason = error instanceof Error ? error.message : String(error);
+        errorStore.push(`The tools and documents could not be searched, every one of them is used: ${reason}`);
+    };
+
+    /** makes the vectors of the tools and documents ahead of the first message, when the model is ready */
+    const prepare = async () => {
+        if(canSearch(everything()) && isAsked()){
+            await update().catch(failed);
+        }
+    };
+
+    const find = async (message: string): Promise<ChatContext> => {
+        const all = everything();
+        if(!canSearch(all)){
             return all;
         }
-        // a model that is not loaded may have to be downloaded: the progress dialog of the app shows it
-        const opened = embeddingStore.isLocal && !embeddingStore.hasModelLoaded;
-        if(opened){
-            emitter.emit('ChatBotWidget#requestMultiProgressBar', {
-                status: 'setup',
-                title: 'downloading or loading embeddings model',
-                onLoad: () => embeddingStore.requestModelLoad(),
-            });
+        if(!isAsked()){
+            if(!toldNotLoaded){
+                toldNotLoaded = true;
+                say('The embeddings are not loaded, so every tool and document is used. Click the red dot to load them.');
+            }
+            return all;
         }
+        toldNotLoaded = false;
         try{
             return await search(message);
         }catch(error){
-            if(opened){
-                // (a worker that fails to start never says that it is done)
-                emitter.emit('ChatBotWidget#requestMultiProgressBar', { status: 'finish' });
-            }
-            const reason = error instanceof Error ? error.message : String(error);
-            errorStore.push(`The tools and documents could not be searched, every one of them is used: ${reason}`);
+            failed(error);
             return all;
         }
     };
@@ -129,5 +176,5 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
     /** what goes to the model with this message. It does not reject: a search that fails is said, and gives everything. */
     const contextFor = async (message: string): Promise<ChatContext> => forModel(await find(message));
 
-    return { contextFor };
+    return { contextFor, prepare, computing };
 }

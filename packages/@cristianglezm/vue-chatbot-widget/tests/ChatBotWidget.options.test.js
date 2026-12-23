@@ -143,10 +143,12 @@ describe('ChatBotWidget: options, panels and config', () => {
         it('a threshold of 0 is a threshold: what is orthogonal to the message is retrieved', async () => {
             const tools = [{ name: 'weather', description: 'get the weather' }];
             const wrapper = await h.mountWidget({ options: { useEmbeddings: true, threshold: 0.8 }, props: { tools, ...config({ threshold: 0 }) } });
+            const orthogonal = (text) => (text === 'hello' ? [1, 0] : [0, 1]); // similarity 0
+            await h.loadEmbeddings(orthogonal);
             await h.open(wrapper);
             await h.type(wrapper, 'hello');
             await h.send(wrapper);
-            await h.embed(([text]) => (text === 'q' ? [1, 0] : [0, 1])); // similarity 0
+            await h.embed(orthogonal);
             expect(h.sent(h.chatbot, 'streaming')[0].tools).toEqual(tools);
         });
 

@@ -226,6 +226,20 @@ describe('the embedding store', () => {
         expect(store.hasModelLoaded).toBe(true);
     });
 
+    it.each([
+        ['is ready', (w: FakeWorker) => w.reply({ jobType: 'updateBtnTitle' }), true],
+        ['could not be loaded', (w: FakeWorker) => w.reply({ jobType: 'error', error: 'no network' }), false],
+        ['took the worker with it', (w: FakeWorker) => w.fail('boom', 'w.js', 1), false],
+    ])('is on its way until the model %s', async (_what, happen, ready) => {
+        const { store, workers } = await setup();
+        await store.requestModelLoad();
+        expect([store.isLoading, store.isAvailable, store.isReady]).toEqual([true, true, false]);
+        happen(workers[0]);
+        expect([store.isLoading, store.isAvailable, store.isReady]).toEqual([false, ready, ready]);
+        await store.requestReset();
+        expect([store.isLoading, store.isAvailable]).toEqual([false, false]);
+    });
+
     it('frees the model on a reset, and does nothing with a server', async () => {
         const { store, workers, posted } = await setup();
         await store.requestModelLoad();

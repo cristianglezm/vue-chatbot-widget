@@ -348,7 +348,13 @@ const data = reactive({
     }),
 });
 
-const { contextFor } = useRetrieval({ props, options: data.options, vectorStore, embeddingStore: EmbeddingStore, errorStore: ErrorStore, emitter: props.emitter });
+const { contextFor, prepare: prepareEmbeddings, computing } = useRetrieval({
+    props, options: data.options, vectorStore, embeddingStore: EmbeddingStore, errorStore: ErrorStore,
+    say: (text) => ChatBotStore.addMessage('info', text),
+});
+// a model of the browser that the chat cannot search without
+const embeddingsNeeded = () => data.options.useEmbeddings && EmbeddingStore.isLocal && EmbeddingStore.hasWorker() &&
+    Boolean(props.tools?.length || props.documents?.length);
 const {
     chat, pending, pendingShown, isChatBusy, sendMessage, regenerate, onStream, finish,
 } = useChatFlow({ props, chatBotStore: ChatBotStore, errorStore: ErrorStore, contextFor });
@@ -360,12 +366,12 @@ const chatHistory = computed(() => {
     return ChatBotStore.getChatHistory;
 });
 const isBusy = computed(() => {
-    return processingAudio.value || isChatBusy.value;
+    return processingAudio.value || isChatBusy.value || computing.value;
 });
 // what the widget registers is taken away when it is unmounted, and nothing else (the emitter is the app's)
 const { listen, later, dispose } = useListeners();
-const { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenForLoads } = useModelLifecycle({
-    emitter: props.emitter, chatBotStore: ChatBotStore, kokoroStore: KokoroStore, options: data.options, embeddingStore: EmbeddingStore, listen, later,
+const { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, onChatReady, listenForLoads } = useModelLifecycle({
+    emitter: props.emitter, chatBotStore: ChatBotStore, kokoroStore: KokoroStore, options: data.options, embeddingStore: EmbeddingStore, embeddingsNeeded, listen, later,
 });
 const onChange = () => {
     ChatBotStore.settings.save(ChatBotStore.settings.widgetKey, toRaw(data.options));
@@ -414,9 +420,15 @@ onMounted(() => {
         props.emitter.emit(e.eventName, e.event);
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
+        if(e.eventName === 'ChatBotModelOptions#updateBtnTitle'){
+            onChatReady();
+        }
         props.emitter.emit(e.eventName, e.event);
     });
     listen(EmbeddingStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
+        if(e.eventName === 'EmbeddingModelOptions#updateBtnTitle'){
+            prepareEmbeddings();
+        }
         props.emitter.emit(e.eventName, e.event);
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#done', async () => {

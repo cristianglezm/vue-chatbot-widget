@@ -82,6 +82,12 @@ export const useWidgetHarness = () => {
         await nextTick();
         return wrapper;
     };
+    // loads the embedding model, as the red dot does: the vectors of the tools and documents are made then
+    h.loadEmbeddings = async (vectorOf) => {
+        await h.embeddingStore.requestModelLoad();
+        h.embedder.reply({ jobType: 'updateBtnTitle', eventName: 'EmbeddingModelOptions#updateBtnTitle', event: '' });
+        return h.embed(vectorOf);
+    };
     h.open = (wrapper) => wrapper.find('.drop-menu').trigger('click');
     h.type = (wrapper, text) => wrapper.find('textarea').setValue(text);
     h.send = (wrapper) => wrapper.find('.chat-buttons button').trigger('click');

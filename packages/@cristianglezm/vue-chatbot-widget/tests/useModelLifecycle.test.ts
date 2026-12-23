@@ -15,15 +15,16 @@ const make = ({ chat = fakeStore(true, false), voice = fakeStore(true, false), g
     const emitter = mitt<Record<string, unknown>>();
     const emitted: Array<[string, unknown]> = [];
     emitter.on('*', (type, payload) => emitted.push([String(type), payload]));
-    const embeddings = { requestModelLoad: vi.fn(async () => {}) };
+    const embeddings = { requestModelLoad: vi.fn(async () => {}), isReady: false };
+    const wanted = { embeddings: false };
     const { listen, later, dispose } = useListeners();
     const api = useModelLifecycle({
         emitter,
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
         chatBotStore: chat as any, kokoroStore: voice as any,
-        options: { generateSpeech }, embeddingStore: embeddings, listen, later,
+        options: { generateSpeech }, embeddingStore: embeddings, embeddingsNeeded: () => wanted.embeddings, listen, later,
     });
-    return { api, emitter, emitted, chat, voice, embeddings, dispose };
+    return { api, emitter, emitted, chat, voice, embeddings, wanted, dispose };
 };
 
 describe('useModelLifecycle', () => {
@@ -83,6 +84,47 @@ describe('useModelLifecycle', () => {
             expect(embeddings.requestModelLoad).toHaveBeenCalledWith(true);
             expect(chat.requestModelLoad).not.toHaveBeenCalled();
             vi.useRealTimers();
+        });
+    });
+
+    describe('the dot, when the chat needs embeddings', () => {
+        const LOADS = ['ChatBotWidget#loadChatBotModel', 'ChatBotWidget#loadEmbeddingModel'];
+        const loads = (emitted: Array<[string, unknown]>) => emitted.map(([t]) => t).filter((t) => LOADS.includes(t));
+        const with_ = (chat: ReturnType<typeof fakeStore>) => {
+            const m = make({ chat });
+            m.wanted.embeddings = true;
+            return m;
+        };
+
+        it('loads them after the chat model is ready, once', () => {
+            const { api, emitted } = with_(fakeStore(true, false));
+            api.loadChatBot();
+            expect(loads(emitted)).toEqual(['ChatBotWidget#loadChatBotModel']);
+            api.onChatReady();
+            api.onChatReady();
+            expect(loads(emitted)).toEqual(LOADS);
+        });
+
+        it.each([['a chat model that is loaded', fakeStore(true, true)], ['a chat server', fakeStore(false, false)]])('loads them at once with %s', (_name, chat) => {
+            const { api, emitted } = with_(chat);
+            api.loadChatBot();
+            expect(loads(emitted)).toEqual(['ChatBotWidget#loadEmbeddingModel']);
+        });
+
+        it('loads nothing when the chat model is ready without a click', () => {
+            const { api, emitted } = with_(fakeStore(true, true));
+            api.onChatReady();
+            expect(loads(emitted)).toEqual([]);
+        });
+
+        it('is green only when they are loaded too', () => {
+            const missing = with_(fakeStore(true, true));
+            expect(missing.api.isChatBotOnline.value).toBe(false);
+            const ready = with_(fakeStore(true, true));
+            ready.embeddings.isReady = true;
+            expect(ready.api.isChatBotOnline.value).toBe(true);
+            ready.api.loadChatBot();
+            expect(loads(ready.emitted)).toEqual([]);
         });
     });
 

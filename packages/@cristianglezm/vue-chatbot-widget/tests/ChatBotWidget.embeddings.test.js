@@ -13,8 +13,11 @@ const PROGRESS = 'ChatBotWidget#requestMultiProgressBar';
 
 describe('ChatBotWidget with embeddings', () => {
     const h = useWidgetHarness();
-    const mount = async (mounting = {}) => {
+    const mount = async ({ load = true, ...mounting } = {}) => {
         const wrapper = await h.mountWidget({ options: { useEmbeddings: true }, props: { tools, documents }, ...mounting });
+        if(load){
+            await h.loadEmbeddings(aboutWeather);
+        }
         await h.open(wrapper);
         return wrapper;
     };
@@ -32,6 +35,7 @@ describe('ChatBotWidget with embeddings', () => {
         expect(wrapper.find('textarea').element.value).toBe('');
 
         const asked = await h.embed(aboutWeather);
+        asked.unshift(...h.sent(h.embedder, 'embed').slice(0, 2).map((job) => job.texts));
 
         expect(asked).toEqual([
             ['weather: get the weather', 'email: send an email'],
@@ -57,16 +61,19 @@ describe('ChatBotWidget with embeddings', () => {
         await done();
 
         h.embeddingStore.modelOptions.dtype = 'fp32';
+        expect((await h.loadEmbeddings(aboutWeather)).map((texts) => texts.length)).toEqual([2, 2]);
         await ask(wrapper);
-        expect((await h.embed(aboutWeather)).map((texts) => texts.length)).toEqual([2, 2, 1]);
+        expect((await h.embed(aboutWeather)).map((texts) => texts.length)).toEqual([1]);
         // the vectors of the model that is not used any more are gone
         expect(await h.embeddingStore.vectors.count()).toBe(4);
     });
 
     it('gives at most the most results of the options, in the order of the app', async () => {
-        const wrapper = await mount({ options: { useEmbeddings: true, maxResults: 1 } });
+        const close = (text) => (text.includes('weather') ? [1, 0.2] : [1, 0]);
+        const wrapper = await mount({ options: { useEmbeddings: true, maxResults: 1 }, load: false });
+        await h.loadEmbeddings(close);
         await ask(wrapper);
-        await h.embed((text) => (text.includes('weather') ? [1, 0.2] : [1, 0]));
+        await h.embed(close);
         expect(streamed()[0].tools).toEqual([tools[0]]);
     });
 
@@ -74,7 +81,7 @@ describe('ChatBotWidget with embeddings', () => {
         ['the option is off', { options: { useEmbeddings: false } }],
         ['the lists are empty', { props: { tools: [], documents: [] } }],
     ])('embeds nothing when %s', async (_when, mounting) => {
-        const wrapper = await mount(mounting);
+        const wrapper = await mount({ ...mounting, load: false });
         await ask(wrapper);
         expect(await h.embed()).toEqual([]);
         expect(streamed()).toHaveLength(1);
@@ -89,32 +96,68 @@ describe('ChatBotWidget with embeddings', () => {
         expect(streamed()[0].documents).toEqual(['how is the weather']);
     });
 
-    it('asks for the progress dialog while the model is not loaded, and loads the model from it', async () => {
+    const info = () => h.chatStore.getChatHistory.filter((m) => m.role === 'info').map((m) => m.content);
+    const COMPUTING = 'I am computing the embeddings, please wait.';
+
+    it('downloads nothing for a message: everything is used, and the person is told once how to load them', async () => {
         const asked = [];
         h.emitter.on(PROGRESS, (e) => asked.push(e));
-        const wrapper = await mount();
+        const wrapper = await mount({ load: false });
         await ask(wrapper);
-        expect(asked).toMatchObject([{ status: 'setup', title: 'downloading or loading embeddings model' }]);
-        asked[0].onLoad();
-        expect(h.sent(h.embedder, 'loadModel')).toHaveLength(1);
-
-        const progress = { status: 'update', name: 'model.onnx', progress: 5 };
-        h.embedder.reply({ jobType: 'updateProgressBar', eventName: PROGRESS, event: progress });
-        expect(asked.at(-1)).toEqual(progress);
-        h.embedder.reply({ jobType: 'updateBtnTitle', eventName: 'EmbeddingModelOptions#updateBtnTitle', event: '' });
-        await h.embed(aboutWeather);
         await done();
-
-        asked.length = 0;
         await ask(wrapper);
-        await h.embed(aboutWeather);
+        await vi.advanceTimersByTimeAsync(3000);
+
+        expect(h.embedder.posted).toEqual([]);
         expect(asked).toEqual([]);
+        expect(streamed()).toHaveLength(2);
+        expect(streamed()[1].tools).toEqual(tools);
+        expect(info()).toEqual([expect.stringContaining('red dot')]);
     });
 
-    it('gives everything, says why and closes the dialog when the vectors cannot be made', async () => {
+    it('is loaded by the red dot, after the chat model, and computes then with the chat waiting', async () => {
         const asked = [];
-        h.emitter.on(PROGRESS, (e) => asked.push(e.status));
-        const wrapper = await mount();
+        h.emitter.on(PROGRESS, (e) => asked.push(e));
+        h.emitter.on('ChatBotWidget#loadChatBotModel', () => {});
+        const wrapper = await mount({ load: false, loaded: false });
+        const dot = () => wrapper.findComponent({ name: 'WidgetToolbar' });
+        dot().vm.$emit('loadModel');
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(asked.map((e) => e.title)).toEqual(['downloading or loading chatbot model']);
+
+        h.chatStore.isModelLoaded = true;
+        h.chatbot.reply({ jobType: 'updateBtnTitle', eventName: 'ChatBotModelOptions#updateBtnTitle', event: '' });
+        await vi.advanceTimersByTimeAsync(2000);
+        expect(asked.at(-1).title).toBe('downloading or loading embeddings model');
+        expect(dot().props('online')).toBe(false);
+        asked.at(-1).onLoad();
+        expect(h.sent(h.embedder, 'loadModel')).toHaveLength(1);
+
+        h.embedder.reply({ jobType: 'updateBtnTitle', eventName: 'EmbeddingModelOptions#updateBtnTitle', event: '' });
+        await vi.advanceTimersByTimeAsync(0);
+        expect(dot().props('online')).toBe(true);
+        expect(h.busy(wrapper)).toBe(true);
+        expect(info()).toEqual([COMPUTING]);
+        await h.embed(aboutWeather);
+        expect(h.busy(wrapper)).toBe(false);
+
+        await ask(wrapper);
+        await h.embed(aboutWeather);
+        expect(info()).toEqual([COMPUTING]);
+        expect(streamed()[0].tools).toEqual([tools[0]]);
+    });
+
+    it('waits for a model that is on its way', async () => {
+        const wrapper = await mount({ load: false });
+        await h.embeddingStore.requestModelLoad();
+        await ask(wrapper);
+        await h.embed(aboutWeather);
+        expect(streamed()[0].tools).toEqual([tools[0]]);
+    });
+
+    it('gives everything and says why when the vectors cannot be made', async () => {
+        const wrapper = await mount({ load: false });
+        await h.embeddingStore.requestModelLoad();
         await ask(wrapper);
         await vi.advanceTimersByTimeAsync(0);
         h.embedder.reply({ jobType: 'error', error: new Error('no network'), id: h.sent(h.embedder, 'embed')[0].id });
@@ -122,14 +165,14 @@ describe('ChatBotWidget with embeddings', () => {
 
         expect(h.errorStore.getErrors).toEqual(['The tools and documents could not be searched, every one of them is used: no network']);
         expect(streamed()[0]).toMatchObject({ tools, documents: ['how is the weather', 'how to write'] });
-        expect(asked).toEqual(['setup', 'finish']);
+        expect(h.busy(wrapper)).toBe(true); // for the answer
         expect(wrapper.errors).toEqual([]);
     });
 
     it('gives everything with a warning, once, to an app that has no embeddings worker', async () => {
         const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
         vi.spyOn(h.embeddingStore, 'hasWorker').mockReturnValue(false);
-        const wrapper = await mount();
+        const wrapper = await mount({ load: false });
         await ask(wrapper);
         await done();
         await ask(wrapper);
@@ -142,7 +185,8 @@ describe('ChatBotWidget with embeddings', () => {
     });
 
     it('does not use vectors of two models when the options change while it searches', async () => {
-        const wrapper = await mount({ props: { tools } });
+        const wrapper = await mount({ props: { tools }, load: false });
+        await h.embeddingStore.requestModelLoad();
         await ask(wrapper);
         await vi.advanceTimersByTimeAsync(0);
         h.embeddingStore.modelOptions.dtype = 'fp32';
@@ -186,6 +230,9 @@ describe('ChatBotWidget with tools and documents that are always given', () => {
     const aboutWeather = (text) => (text.includes('weather') ? [1, 0] : [0, 1]);
     const ask = async (options, mounting = {}) => {
         const wrapper = await h.mountWidget({ options, props: { tools: always, documents: pages }, ...mounting });
+        if(options.useEmbeddings){
+            await h.loadEmbeddings(aboutWeather);
+        }
         await h.open(wrapper);
         await h.type(wrapper, 'what is the weather?');
         await h.send(wrapper);

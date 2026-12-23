@@ -52,8 +52,9 @@ If something needs a worker that was not provided you get an error in the `Error
 ### Embeddings
 
 With "Use Embeddings" checked (the default) only the tools and documents that are close to a message are given to the model.
-They are found with a small model of their own (`Xenova/multilingual-e5-small`, or a server's `/v1/embeddings`), which is
-loaded when a message first needs it. The vectors are cached in the browser, so a text is embedded once.
+They are found with a small model of their own (`Xenova/multilingual-e5-small`, or a server's `/v1/embeddings`). The
+model in the browser is only downloaded when the person asks: with the red dot (after the chat model), or from its options.
+A message sent without it gets every tool and document. The vectors are cached in the browser, so a text is embedded once.
 
 Mark with `always: true` a tool or a document that the model must be told about whatever the message is, ie: the tool that
 reads a document. It does not count in the max results, and the model does not see the mark.

@@ -13,7 +13,9 @@ export interface ModelLifecycleDeps {
     chatBotStore: ReturnType<typeof useChatBotStore>;
     kokoroStore: ReturnType<typeof useKokoroStore>;
     options: { generateSpeech: boolean };
-    embeddingStore: Pick<ReturnType<typeof useEmbeddingStore>, 'requestModelLoad'>;
+    embeddingStore: Pick<ReturnType<typeof useEmbeddingStore>, 'requestModelLoad' | 'isReady'>;
+    /** whether the chat needs an embedding model in the browser: the option is on and there is something to search */
+    embeddingsNeeded: () => boolean;
     listen: <E>(channel: Channel, event: string, handler: (payload: E) => void) => void;
     later: (fn: () => void, ms: number) => void;
 }
@@ -25,8 +27,22 @@ export interface ModelLifecycleDeps {
  * not made to download a model that they had not asked for. A load goes through the progress dialog of the app (it asks for
  * `ChatBotWidget#requestMultiProgressBar` and the dialog calls back), a moment after it is asked for.
  */
-export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options, embeddingStore, listen, later }: ModelLifecycleDeps) {
-    const isChatBotOnline = computed(() => chatBotStore.hasModelLoaded);
+export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options, embeddingStore, embeddingsNeeded, listen, later }: ModelLifecycleDeps) {
+    const embeddingsMissing = () => embeddingsNeeded() && !embeddingStore.isReady;
+    /** green when everything that the chat needs is loaded */
+    const isChatBotOnline = computed(() => chatBotStore.hasModelLoaded && !embeddingsMissing());
+    // the embeddings are asked for after the chat model: the progress of one load must not close the other's
+    let embeddingsWait = false;
+    const loadEmbeddings = () => emitter.emit('ChatBotWidget#loadEmbeddingModel');
+    /** the chat model is ready */
+    const onChatReady = () => {
+        if(embeddingsWait){
+            embeddingsWait = false;
+            if(embeddingsMissing()){
+                loadEmbeddings();
+            }
+        }
+    };
 
     /** the chat: from the browser to a server and back */
     const togglePanelLLM = () => {
@@ -70,6 +86,14 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
         if(!kokoroStore.hasModelLoaded && options.generateSpeech){
             kokoroStore.requestModelLoad();
         }
+        embeddingsWait = false;
+        if(embeddingsMissing()){
+            if(chatBotStore.isLocal && !chatBotStore.hasModelLoaded){
+                embeddingsWait = true;
+            }else{
+                loadEmbeddings();
+            }
+        }
     };
 
     /** the app (or the options of a model) asks for a load: `{ force: true }` loads it again over what is cached */
@@ -90,5 +114,5 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
         listen(emitter, 'ChatBotWidget#loadEmbeddingModel', progressFor('downloading or loading embeddings model', (force) => embeddingStore.requestModelLoad(force)));
     };
 
-    return { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenForLoads };
+    return { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, onChatReady, listenForLoads };
 }

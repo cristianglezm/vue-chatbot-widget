@@ -301,9 +301,11 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
 
         it('with embeddings, only the ones close to the question that came before', async () => {
             const wrapper = await h.mountWidget({ options: { useEmbeddings: true, threshold: 0.8 }, props: { tools, documents } });
+            const close = (text) => (/weather|doc b|what now/.test(text) ? [1, 0] : [0, 1]);
+            await h.loadEmbeddings(close);
             await conversation(wrapper);
             wrapper.vm.$.setupState.regenerate(lastId());
-            const asked = await h.embed((text) => (/weather|doc b|what now/.test(text) ? [1, 0] : [0, 1]));
+            const asked = await h.embed(close);
             expect(asked.at(-1)).toEqual(['what now?']);
             expect(h.sent(h.chatbot, 'streaming')[0]).toMatchObject({ tools: [tools[0]], documents: ['doc b'] });
         });

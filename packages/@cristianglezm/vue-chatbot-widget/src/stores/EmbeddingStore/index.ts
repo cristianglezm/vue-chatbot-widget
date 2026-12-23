@@ -28,6 +28,7 @@ const take = (id: number) => {
 const abandon = (error: unknown) => {
     wm.restartWorker('embeddings');
     useEmbeddingStore().isModelLoaded = false;
+    useEmbeddingStore().isLoading = false;
     const lost = [...waiting.values()];
     waiting.clear();
     lost.forEach((request) => request.reject(error));
@@ -50,6 +51,7 @@ wm.onResponse('embeddings', (data: EmbeddingEvent) => {
             if(data.id === undefined){
                 // a load or a reset that failed
                 store.isModelLoaded = false;
+                store.isLoading = false;
                 useErrorStore().push(data.error);
             }else{
                 take(data.id)?.reject(data.error);
@@ -62,6 +64,7 @@ wm.onResponse('embeddings', (data: EmbeddingEvent) => {
             break;
         case "updateBtnTitle":
             store.isModelLoaded = true;
+            store.isLoading = false;
             channel.emit('ChatBotWidget#ToEmitter', data);
             break;
         case "updateProgressBar":
@@ -89,6 +92,8 @@ export const useEmbeddingStore = defineStore('EmbeddingStore', {
             // the vectors that were made, for the collections: one cache per app
             vectors: markRaw(createEmbeddingCache(settings.key('EmbeddingVectors'))),
             isModelLoaded: false,
+            // a load was asked for and the worker has not answered
+            isLoading: false,
             isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
             modelOptions: settings.loadOptions<EmbeddingModelOptions>(settings.key(SETTING_MODEL_OPTIONS), defaultEmbeddingModelOptions()),
             // the options that the worker was last asked for
@@ -98,6 +103,14 @@ export const useEmbeddingStore = defineStore('EmbeddingStore', {
     },
     getters: {
         hasModelLoaded: (state) => state.isModelLoaded,
+        /** the model of the chosen options is loaded */
+        isReady(): boolean {
+            return this.isModelLoaded && !this.hasModelOptionsChanged;
+        },
+        /** a request would not make the worker download anything: the model is loaded, or on its way */
+        isAvailable(): boolean {
+            return (this.isModelLoaded || this.isLoading) && !this.hasModelOptionsChanged;
+        },
         /** what the vectors of the chosen options are: the worker names them the same */
         config: (state) => embeddingConfigOf(state.modelOptions, state.isLocal ? null : state.remoteOptions),
         hasModelOptionsChanged: (state) => {
@@ -143,6 +156,7 @@ export const useEmbeddingStore = defineStore('EmbeddingStore', {
         async requestModelLoad(force = false){
             if(this.isLocal){
                 this.oldModelOptions = structuredClone(toRaw(this.modelOptions));
+                this.isLoading = true;
                 send({ jobType: 'loadModel', modelOptions: structuredClone(toRaw(this.modelOptions)), force });
             }else{
                 fetch(this.remoteOptions.url + '/health')
@@ -163,6 +177,7 @@ export const useEmbeddingStore = defineStore('EmbeddingStore', {
                 return;
             }
             this.isModelLoaded = false;
+            this.isLoading = false;
             // what is loaded next is loaded for the first time
             this.oldModelOptions = null;
             send({ jobType: 'reset' });
