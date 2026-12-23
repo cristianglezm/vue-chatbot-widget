@@ -3,6 +3,7 @@ import { defineStore, getActivePinia } from 'pinia';
 import { markRaw, toRaw } from 'vue';
 import WorkerManager, { type Channel } from '../WorkerManager';
 import { useErrorStore } from '../ErrorStore';
+import { createEmbeddingCache } from '../../repositories/embeddingCache';
 import { settingsFor } from '../../repositories/storage';
 import { defaultEmbeddingModelOptions, defaultRemoteEmbeddingOptions } from '../../protocol/defaults';
 import { embeddingConfigOf } from '../../services/EmbeddingService';
@@ -85,6 +86,8 @@ export const useEmbeddingStore = defineStore('EmbeddingStore', {
             wm,
             channel,
             settings: markRaw(settings),
+            // the vectors that were made, for the collections: one cache per app
+            vectors: markRaw(createEmbeddingCache(settings.key('EmbeddingVectors'))),
             isModelLoaded: false,
             isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
             modelOptions: settings.loadOptions<EmbeddingModelOptions>(settings.key(SETTING_MODEL_OPTIONS), defaultEmbeddingModelOptions()),
@@ -159,6 +162,22 @@ export const useEmbeddingStore = defineStore('EmbeddingStore', {
             // what is loaded next is loaded for the first time
             this.oldModelOptions = null;
             send({ jobType: 'reset' });
+        },
+        /** Chooses the model in the browser or a server, and keeps the choice. The model that is left is freed. */
+        async setLocal(isLocal: boolean){
+            if(isLocal === this.isLocal){
+                return;
+            }
+            // (asked while the store is still local: a store that is not ignores it)
+            await this.requestReset();
+            this.isLocal = isLocal;
+            // what a server said says nothing of the model in the browser
+            this.isModelLoaded = false;
+            await this.saveIsLocal();
+        },
+        /** Deletes the cached vectors: they are made again when they are needed. */
+        async forgetVectors(){
+            await this.vectors.clear();
         },
         async saveModelOptions(){
             this.settings.save(this.settings.key(SETTING_MODEL_OPTIONS), this.modelOptions);
