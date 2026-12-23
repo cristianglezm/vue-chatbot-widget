@@ -31,20 +31,6 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
     const embeddingsMissing = () => embeddingsNeeded() && !embeddingStore.isReady;
     /** green when everything that the chat needs is loaded */
     const isChatBotOnline = computed(() => chatBotStore.hasModelLoaded && !embeddingsMissing());
-    // the embeddings are asked for after the chat model: the progress of one load must not close the other's
-    let embeddingsWait = false;
-    const loadEmbeddings = () => emitter.emit('ChatBotWidget#loadEmbeddingModel');
-    /** the chat model is ready */
-    const onChatReady = () => {
-        if(embeddingsWait){
-            embeddingsWait = false;
-            if(embeddingsMissing()){
-                loadEmbeddings();
-            }
-        }
-    };
-
-    /** the chat: from the browser to a server and back */
     const togglePanelLLM = () => {
         const wasLocal = chatBotStore.isLocal;
         const wasLoaded = chatBotStore.hasModelLoaded;
@@ -86,13 +72,8 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
         if(!kokoroStore.hasModelLoaded && options.generateSpeech){
             kokoroStore.requestModelLoad();
         }
-        embeddingsWait = false;
         if(embeddingsMissing()){
-            if(chatBotStore.isLocal && !chatBotStore.hasModelLoaded){
-                embeddingsWait = true;
-            }else{
-                loadEmbeddings();
-            }
+            emitter.emit('ChatBotWidget#loadEmbeddingModel');
         }
     };
 
@@ -120,5 +101,5 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
         listen(emitter, 'ChatBotWidget#loadEmbeddingModel', progressFor('embeddings', embeddingStore, 'downloading or loading embeddings model', (force) => embeddingStore.requestModelLoad(force)));
     };
 
-    return { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, onChatReady, listenForLoads };
+    return { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenForLoads };
 }

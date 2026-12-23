@@ -370,7 +370,7 @@ const isBusy = computed(() => {
 });
 // what the widget registers is taken away when it is unmounted, and nothing else (the emitter is the app's)
 const { listen, later, dispose } = useListeners();
-const { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, onChatReady, listenForLoads } = useModelLifecycle({
+const { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenForLoads } = useModelLifecycle({
     emitter: props.emitter, chatBotStore: ChatBotStore, kokoroStore: KokoroStore, options: data.options, embeddingStore: EmbeddingStore, embeddingsNeeded, listen, later,
 });
 const onChange = () => {
@@ -424,9 +424,6 @@ onMounted(() => {
         relay('speech', e);
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
-        if(e.eventName === 'ChatBotModelOptions#updateBtnTitle'){
-            onChatReady();
-        }
         relay('chat', e);
     });
     listen(EmbeddingStore.channel, 'ChatBotWidget#ToEmitter', (e) => {

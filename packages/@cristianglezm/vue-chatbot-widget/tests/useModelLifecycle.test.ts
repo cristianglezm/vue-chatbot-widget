@@ -111,25 +111,14 @@ describe('useModelLifecycle', () => {
             return m;
         };
 
-        it('loads them after the chat model is ready, once', () => {
-            const { api, emitted } = with_(fakeStore(true, false));
-            api.loadChatBot();
-            expect(loads(emitted)).toEqual(['ChatBotWidget#loadChatBotModel']);
-            api.onChatReady();
-            api.onChatReady();
-            expect(loads(emitted)).toEqual(LOADS);
-        });
-
-        it.each([['a chat model that is loaded', fakeStore(true, true)], ['a chat server', fakeStore(false, false)]])('loads them at once with %s', (_name, chat) => {
+        it.each([
+            ['the chat model', fakeStore(true, false), ['ChatBotWidget#loadChatBotModel', 'ChatBotWidget#loadEmbeddingModel']],
+            ['nothing else, with a chat model that is loaded', fakeStore(true, true), ['ChatBotWidget#loadEmbeddingModel']],
+            ['nothing else, with a chat server', fakeStore(false, false), ['ChatBotWidget#loadEmbeddingModel']],
+        ])('loads them at the same time as %s', (_name, chat, expected) => {
             const { api, emitted } = with_(chat);
             api.loadChatBot();
-            expect(loads(emitted)).toEqual(['ChatBotWidget#loadEmbeddingModel']);
-        });
-
-        it('loads nothing when the chat model is ready without a click', () => {
-            const { api, emitted } = with_(fakeStore(true, true));
-            api.onChatReady();
-            expect(loads(emitted)).toEqual([]);
+            expect(loads(emitted)).toEqual(expected);
         });
 
         it('is green only when they are loaded too', () => {

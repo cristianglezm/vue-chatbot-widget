@@ -115,7 +115,7 @@ describe('ChatBotWidget with embeddings', () => {
         expect(info()).toEqual([expect.stringContaining('red dot')]);
     });
 
-    it('is loaded by the red dot, after the chat model, and computes then with the chat waiting', async () => {
+    it('is loaded by the red dot with the chat model, and computes then with the chat waiting', async () => {
         const asked = [];
         h.emitter.on(PROGRESS, (e) => asked.push(e));
         h.emitter.on('ChatBotWidget#loadChatBotModel', () => {});
@@ -123,12 +123,9 @@ describe('ChatBotWidget with embeddings', () => {
         const dot = () => wrapper.findComponent({ name: 'WidgetToolbar' });
         dot().vm.$emit('loadModel');
         await vi.advanceTimersByTimeAsync(2000);
-        expect(asked.map((e) => e.title)).toEqual(['downloading or loading chatbot model']);
+        expect(asked.map((e) => e.title)).toEqual(['downloading or loading chatbot model', 'downloading or loading embeddings model']);
 
         h.chatStore.isModelLoaded = true;
-        h.chatbot.reply({ jobType: 'updateBtnTitle', eventName: 'ChatBotModelOptions#updateBtnTitle', event: '' });
-        await vi.advanceTimersByTimeAsync(2000);
-        expect(asked.at(-1).title).toBe('downloading or loading embeddings model');
         expect(dot().props('online')).toBe(false);
         asked.at(-1).onLoad();
         expect(h.sent(h.embedder, 'loadModel')).toHaveLength(1);
