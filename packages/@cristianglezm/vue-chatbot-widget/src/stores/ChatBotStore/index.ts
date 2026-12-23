@@ -43,6 +43,8 @@ const wm = new WorkerManager(channel);
 wm.onError('chatbot', (e: unknown) => {
     const ErrorStore = useErrorStore();
     ErrorStore.push(e);
+    // a worker that fails on its own never says that its load is over
+    channel.emit('ChatBotWidget#ToEmitter', { eventName: 'ChatBotWidget#requestMultiProgressBar', event: { status: 'finish' } });
 });
 const send = (job: ChatJob) => wm.sendRequest('chatbot', job);
 

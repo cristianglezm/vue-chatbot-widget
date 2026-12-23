@@ -338,7 +338,20 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             const seen = [];
             h.emitter.on('ChatBotWidget#requestMultiProgressBar', (e) => seen.push(e));
             h.chatbot.reply({ jobType: 'updateProgressBar', eventName: 'ChatBotWidget#requestMultiProgressBar', event: { status: 'init', name: 'model.onnx', progress: 0, total: 100 } });
-            expect(seen).toEqual([{ status: 'init', name: 'model.onnx', progress: 0, total: 100 }]);
+            expect(seen).toEqual([{ status: 'init', name: 'model.onnx', progress: 0, total: 100, source: 'chat' }]);
+        });
+
+        it.each([['chatbot', 'chat'], ['speech', 'speech'], ['embedder', 'embeddings']])('the progress of the %s worker says that it is of %s, and so does its failing', async (worker, source) => {
+            await h.mountWidget();
+            const fake = h[worker === 'speech' ? 'kokoro' : worker];
+            if(worker === 'speech'){
+                await h.kokoroStore.requestReset();
+            }
+            const seen = [];
+            h.emitter.on('ChatBotWidget#requestMultiProgressBar', (e) => seen.push(e));
+            fake.reply({ jobType: 'updateProgressBar', eventName: 'ChatBotWidget#requestMultiProgressBar', event: { status: 'finish' } });
+            fake.fail('boom', 'w.js', 1);
+            expect(seen).toEqual([{ status: 'finish', source }, { status: 'finish', source }]);
         });
     });
 });

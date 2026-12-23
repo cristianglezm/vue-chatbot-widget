@@ -416,20 +416,24 @@ onMounted(() => {
     listen(KokoroStore.channel, 'ChatBotWidget#audioResp', onAudioResponse);
     listen(KokoroStore.channel, 'ChatBotWidget#AudioChunkDone', onAudioChunkDone);
     listen(KokoroStore.channel, 'ChatBotWidget#AudioChunk', onAudioChunk);
+    // the progress of a load says whose it is: the dialog waits for every one of them
+    const relay = (source, e) => {
+        props.emitter.emit(e.eventName, e.eventName === 'ChatBotWidget#requestMultiProgressBar' ? { ...e.event, source } : e.event);
+    };
     listen(KokoroStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
-        props.emitter.emit(e.eventName, e.event);
+        relay('speech', e);
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
         if(e.eventName === 'ChatBotModelOptions#updateBtnTitle'){
             onChatReady();
         }
-        props.emitter.emit(e.eventName, e.event);
+        relay('chat', e);
     });
     listen(EmbeddingStore.channel, 'ChatBotWidget#ToEmitter', (e) => {
         if(e.eventName === 'EmbeddingModelOptions#updateBtnTitle'){
             prepareEmbeddings();
         }
-        props.emitter.emit(e.eventName, e.event);
+        relay('embeddings', e);
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#done', async () => {
         finish();

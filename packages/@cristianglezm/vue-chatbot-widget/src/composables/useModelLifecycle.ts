@@ -13,7 +13,7 @@ export interface ModelLifecycleDeps {
     chatBotStore: ReturnType<typeof useChatBotStore>;
     kokoroStore: ReturnType<typeof useKokoroStore>;
     options: { generateSpeech: boolean };
-    embeddingStore: Pick<ReturnType<typeof useEmbeddingStore>, 'requestModelLoad' | 'isReady'>;
+    embeddingStore: Pick<ReturnType<typeof useEmbeddingStore>, 'requestModelLoad' | 'isReady' | 'isLocal'>;
     /** whether the chat needs an embedding model in the browser: the option is on and there is something to search */
     embeddingsNeeded: () => boolean;
     listen: <E>(channel: Channel, event: string, handler: (payload: E) => void) => void;
@@ -98,10 +98,16 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
 
     /** the app (or the options of a model) asks for a load: `{ force: true }` loads it again over what is cached */
     const listenForLoads = () => {
-        const progressFor = (title: string, load: (force: boolean) => void) => (e?: { force?: boolean }) => {
+        const progressFor = (source: string, store: { isLocal: boolean }, title: string, load: (force: boolean) => void) => (e?: { force?: boolean }) => {
             later(() => {
+                // a server has nothing to download: it says no progress, and no `finish` that would close the dialog
+                if(!store.isLocal){
+                    load(e?.force === true);
+                    return;
+                }
                 emitter.emit('ChatBotWidget#requestMultiProgressBar', {
                     status: 'setup',
+                    source,
                     title,
                     onLoad: async () => {
                         load(e?.force === true);
@@ -109,9 +115,9 @@ export function useModelLifecycle({ emitter, chatBotStore, kokoroStore, options,
                 });
             }, LOAD_DELAY);
         };
-        listen(emitter, 'ChatBotWidget#loadChatBotModel', progressFor('downloading or loading chatbot model', (force) => chatBotStore.requestModelLoad(force)));
-        listen(emitter, 'ChatBotWidget#loadKokoroModel', progressFor('downloading or loading Kokoro model', (force) => kokoroStore.requestModelLoad(force)));
-        listen(emitter, 'ChatBotWidget#loadEmbeddingModel', progressFor('downloading or loading embeddings model', (force) => embeddingStore.requestModelLoad(force)));
+        listen(emitter, 'ChatBotWidget#loadChatBotModel', progressFor('chat', chatBotStore, 'downloading or loading chatbot model', (force) => chatBotStore.requestModelLoad(force)));
+        listen(emitter, 'ChatBotWidget#loadKokoroModel', progressFor('speech', kokoroStore, 'downloading or loading Kokoro model', (force) => kokoroStore.requestModelLoad(force)));
+        listen(emitter, 'ChatBotWidget#loadEmbeddingModel', progressFor('embeddings', embeddingStore, 'downloading or loading embeddings model', (force) => embeddingStore.requestModelLoad(force)));
     };
 
     return { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, onChatReady, listenForLoads };

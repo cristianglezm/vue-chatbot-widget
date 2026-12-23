@@ -37,6 +37,8 @@ const abandon = (error: unknown) => {
 
 // an error that a request is waiting for is its caller's to report; one that nobody waits for goes to the person
 wm.onError('embeddings', (error) => {
+    // a worker that fails on its own never says that its load is over
+    channel.emit('ChatBotWidget#ToEmitter', { eventName: 'ChatBotWidget#requestMultiProgressBar', event: { status: 'finish' } });
     if(abandon(error) === 0){
         useErrorStore().push(error);
     }

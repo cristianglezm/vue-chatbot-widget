@@ -4,13 +4,13 @@
       <h1 id="modalTitle">{{ data.title }}</h1>
     </div>
     <div v-if="data.items.size">
-      <div v-for="[key, item] of data.items" :key="key" role="region" :aria-labelledby="'progress-title-' + item.name">
-        <h2 :id="'progress-title-' + item.name"> {{ item.name }} </h2>
-        <div :id="'multiProgress-bar-' + item.name" class="bar-background" role="progressbar" :aria-valuenow="getProgress(item.name)" :aria-valuemin="0" :aria-valuemax="item.total" :aria-labelledby="'progress-title-' + item.name">
-          <div :id="'Bar-' + item.name" />
+      <div v-for="[key, item] of data.items" :key="key" role="region" :aria-labelledby="'progress-title-' + key">
+        <h2 :id="'progress-title-' + key"> {{ item.name }} </h2>
+        <div :id="'multiProgress-bar-' + key" class="bar-background" role="progressbar" :aria-valuenow="getProgress(key)" :aria-valuemin="0" :aria-valuemax="item.total" :aria-labelledby="'progress-title-' + key">
+          <div :id="'Bar-' + key" :style="barStyle(item)" />
         </div>
         <div>
-          <h1> {{ getProgress(item.name).toFixed(2) }} / {{ item.total }}</h1>
+          <h1> {{ getProgress(key).toFixed(2) }} / {{ item.total }}</h1>
         </div>
       </div>
     </div>
@@ -75,6 +75,10 @@
  *
  * // or close it right away when the work is over, whatever is still pending (also after an error).
  * emitter.emit('showMultiProgress', { status: 'finish' });
+ *
+ * // several loads can share the dialog: each event says its `source`, a `finish` ends that load only, and the dialog closes
+ * // when the last one has finished.
+ * emitter.emit('showMultiProgress', { status: 'finish', source: 'chat' });
  */
 import { reactive, onMounted, onBeforeUnmount } from 'vue';
 import ModalDialog from './ui/ModalDialog.vue';
@@ -108,19 +112,40 @@ const data = reactive({
     title: "loading title..",
     items: new Map()
 });
+// what is loading and has not said that it is done, by the `source` of its events: its title, and whether it has had a file
+const loads = new Map();
+
+const sourceOf = (e) => e.source ?? '';
+// two models have files of the same name: a bar is of a source and a file
+const keyOf = (e) => e.source ? `${e.source}-${e.name}` : e.name;
+const forget = (source) => {
+    data.items.forEach((item, key) => {
+        if(sourceOf(item) === source){
+            data.items.delete(key);
+        }
+    });
+};
+const forgetAll = () => {
+    loads.clear();
+    data.items = new Map();
+};
 
 const getProgress = (key) => {
     return data.items.get(key)?.progress ?? 0;
 };
-const updateBar = (key) =>{
-    let item = data.items.get(key);
-    if(item === undefined){
-        return;
-    }
-    let width = ((item.progress / item.total) * 100) + "%"
-    const bar = document.getElementById("Bar-" + key);
-    if(bar){
-        bar.setAttribute("style", "width: " + width + "; background-color: lightgreen; height: 3.125rem;");
+const barStyle = (item) => `width: ${(item.progress / item.total) * 100}%; background-color: lightgreen; height: 3.125rem;`;
+
+// every file of every load is there: close in a moment, unless another file starts
+const closeIfDone = () => {
+    data.items.forEach((item, key) => {
+        if(item.progress == item.total){
+            data.items.delete(key);
+        }
+    });
+    if(data.items.size === 0 && [...loads.values()].every((load) => load.started)){
+        scheduleClose();
+    }else{
+        cancelClose();
     }
 };
 
@@ -128,7 +153,8 @@ const onEvent = (e) => {
     switch(e.status){
         case "setup":{
             cancelClose();
-            data.items = new Map();
+            forget(sourceOf(e));
+            loads.set(sourceOf(e), { title: e.title, started: false });
             data.title = e.title;
             openModal();
             e.onLoad();
@@ -136,35 +162,35 @@ const onEvent = (e) => {
             break;
         case "init":{
             cancelClose();
-            data.items.set(e.name, e);
-            updateBar(e.name);
+            const load = loads.get(sourceOf(e)) ?? { title: null };
+            loads.set(sourceOf(e), { ...load, started: true });
+            data.items.set(keyOf(e), { ...e, key: keyOf(e) });
         }
             break;
         case "update":{
-            let item = data.items.get(e.name);
+            const item = data.items.get(keyOf(e));
             if(item !== undefined){
                 item.progress = e.progress;
-                updateBar(e.name);
-                let done = true;
-                data.items.forEach((item, _, map) => {
-                    if(item.progress != item.total){
-                        done = false;
-                    }else{
-                        map.delete(item.name);
-                    }
-                });
-                if(done){
-                    scheduleClose();
-                }else{
-                    cancelClose();
-                }
+                closeIfDone();
             }
         }
             break;
         case "finish":{
-            cancelClose();
-            data.items = new Map();
-            closeModal();
+            // with no source, everything is over
+            if(e.source === undefined){
+                loads.clear();
+            }else{
+                loads.delete(e.source);
+                forget(e.source);
+            }
+            if(loads.size === 0){
+                cancelClose();
+                forgetAll();
+                closeModal();
+            }else{
+                data.title = [...loads.values()].findLast((load) => load.title)?.title ?? data.title;
+                closeIfDone();
+            }
         }
             break;
     }
@@ -187,6 +213,7 @@ const openModal = () => {
 
 function closeModal(){
     closeTimer = null;
+    forgetAll();
     if(data.dialog?.open){
         data.dialog.close();
     }

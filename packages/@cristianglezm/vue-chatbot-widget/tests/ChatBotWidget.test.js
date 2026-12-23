@@ -338,7 +338,7 @@ describe('ChatBotWidget', () => {
             vi.advanceTimersByTime(1999);
             expect(seen).toEqual([]);
             vi.advanceTimersByTime(1);
-            expect(seen).toEqual([{ status: 'setup', title: 'downloading or loading chatbot model', onLoad: expect.any(Function) }]);
+            expect(seen).toEqual([{ status: 'setup', source: 'chat', title: 'downloading or loading chatbot model', onLoad: expect.any(Function) }]);
             expect(chatbot.posted).toEqual([]);
             await seen[0].onLoad();
             expect(sent(chatbot, 'loadModel')).toEqual([expect.objectContaining({ jobType: 'loadModel', force: false })]);

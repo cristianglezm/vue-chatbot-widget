@@ -99,4 +99,82 @@ describe('MultiProgressModal', () => {
         await setup();
         expect(wrapper.text()).not.toContain('old.onnx');
     });
+
+    describe('with more than one load', () => {
+        const from = (source) => ({
+            setup: (title = source) => emit({ status: 'setup', source, title, onLoad: () => {} }),
+            init: (name) => emit({ status: 'init', source, name, progress: 0, total: 100 }),
+            update: (name, progress) => emit({ status: 'update', source, name, progress }),
+            finish: () => emit({ status: 'finish', source }),
+        });
+        const chat = from('chat');
+        const voice = from('speech');
+        const bars = () => document.querySelectorAll('[role=progressbar]');
+
+        it('stays open until the last one has finished, whatever the order', async () => {
+            await chat.setup();
+            await chat.init('model.onnx');
+            await voice.setup();
+            await voice.init('voice.onnx');
+            await voice.finish();
+            expect(dialog.open).toBe(true);
+            expect(wrapper.text()).toContain('model.onnx');
+            expect(wrapper.text()).not.toContain('voice.onnx');
+            expect(wrapper.find('#modalTitle').text()).toBe('chat');
+            await chat.finish();
+            expect(dialog.open).toBe(false);
+        });
+
+        it('keeps a bar for each file of each, and a later setup keeps the others', async () => {
+            await chat.init('config.json');
+            await voice.setup();
+            await voice.init('config.json');
+            await voice.update('config.json', 30);
+            expect(bars()).toHaveLength(2);
+            expect(new Set([...bars()].map((b) => b.id)).size).toBe(2);
+            expect([...bars()].map((b) => b.getAttribute('aria-valuenow'))).toEqual(['0', '30']);
+        });
+
+        it('does not close by itself while one has not started its files', async () => {
+            await chat.setup();
+            await voice.setup();
+            await chat.init('model.onnx');
+            await chat.update('model.onnx', 100);
+            vi.advanceTimersByTime(5000);
+            expect(dialog.open).toBe(true);
+
+            await voice.init('voice.onnx');
+            await voice.update('voice.onnx', 100);
+            vi.advanceTimersByTime(5000);
+            expect(dialog.open).toBe(false);
+        });
+
+        it('closes by itself after the others finish, when what is left has all its files', async () => {
+            await chat.setup();
+            await voice.setup();
+            await chat.init('model.onnx');
+            await chat.update('model.onnx', 100);
+            await voice.finish();
+            vi.advanceTimersByTime(5000);
+            expect(dialog.open).toBe(false);
+        });
+
+        it('a finish with no source ends them all, and one of a load that is not there ends nothing', async () => {
+            await chat.setup();
+            await voice.finish();
+            expect(dialog.open).toBe(true);
+            await emit({ status: 'finish' });
+            expect(dialog.open).toBe(false);
+        });
+
+        it('forgets what was loading once it closed', async () => {
+            await chat.setup();
+            await chat.init('model.onnx');
+            await chat.update('model.onnx', 100);
+            vi.advanceTimersByTime(5000);
+            await voice.setup();
+            await voice.finish();
+            expect(dialog.open).toBe(false);
+        });
+    });
 });

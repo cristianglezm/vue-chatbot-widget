@@ -15,7 +15,7 @@ const make = ({ chat = fakeStore(true, false), voice = fakeStore(true, false), g
     const emitter = mitt<Record<string, unknown>>();
     const emitted: Array<[string, unknown]> = [];
     emitter.on('*', (type, payload) => emitted.push([String(type), payload]));
-    const embeddings = { requestModelLoad: vi.fn(async () => {}), isReady: false };
+    const embeddings = { requestModelLoad: vi.fn(async () => {}), isReady: false, isLocal: true };
     const wanted = { embeddings: false };
     const { listen, later, dispose } = useListeners();
     const api = useModelLifecycle({
@@ -83,6 +83,21 @@ describe('useModelLifecycle', () => {
             request.onLoad();
             expect(embeddings.requestModelLoad).toHaveBeenCalledWith(true);
             expect(chat.requestModelLoad).not.toHaveBeenCalled();
+            vi.useRealTimers();
+        });
+    });
+
+    describe('a load that is asked of a server', () => {
+        it.each(['ChatBot', 'Kokoro', 'Embedding'])('opens no progress dialog for %s: it would never be told that it is over', (name) => {
+            vi.useFakeTimers();
+            const { api, emitter, emitted, chat, voice, embeddings } = make({ chat: fakeStore(false, false), voice: fakeStore(false, false) });
+            embeddings.isLocal = false;
+            api.listenForLoads();
+            emitter.emit(`ChatBotWidget#load${name}Model`, { force: true });
+            vi.advanceTimersByTime(2000);
+            const asked = { ChatBot: chat, Kokoro: voice, Embedding: embeddings }[name]!.requestModelLoad;
+            expect(asked).toHaveBeenCalledExactlyOnceWith(true);
+            expect(emitted.filter(([t]) => t === 'ChatBotWidget#requestMultiProgressBar')).toEqual([]);
             vi.useRealTimers();
         });
     });

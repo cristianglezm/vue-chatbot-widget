@@ -23,7 +23,11 @@ const audioFailed = (error: unknown) => {
     useKokoroStore().pendingChunks = [];
     channel.emit('ChatBotWidget#AudioChunkDone');
 };
-wm.onError('kokoro', audioFailed);
+wm.onError('kokoro', (error: unknown) => {
+    audioFailed(error);
+    // a worker that fails on its own never says that its load is over
+    channel.emit('ChatBotWidget#ToEmitter', { eventName: 'ChatBotWidget#requestMultiProgressBar', event: { status: 'finish' } });
+});
 wm.onResponse('kokoro', (data: SpeechEvent) => {
     const KokoroStore = useKokoroStore();
     const jobType = data.jobType;
