@@ -222,6 +222,7 @@ const tools = [
     },
     {
         "name": "getDocument",
+        "always": true,
         "description": "It requests info for the user",
         "parameters": {
             "title": {

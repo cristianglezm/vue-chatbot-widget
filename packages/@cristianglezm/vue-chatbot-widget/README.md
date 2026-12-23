@@ -55,6 +55,13 @@ With "Use Embeddings" checked (the default) only the tools and documents that ar
 They are found with a small model of their own (`Xenova/multilingual-e5-small`, or a server's `/v1/embeddings`), which is
 loaded when a message first needs it. The vectors are cached in the browser, so a text is embedded once.
 
+Mark with `always: true` a tool or a document that the model must be told about whatever the message is, ie: the tool that
+reads a document. It does not count in the max results, and the model does not see the mark.
+
+```js
+const tools = [{ name: 'getDocument', description: 'reads a document by its title', always: true }];
+```
+
 Without `workers.embeddings` every tool and document is given to the model, and a warning is written to the console.
 
 > **Upgrading:** the chat model no longer makes the embeddings. Add the `embeddings` worker to keep the search.

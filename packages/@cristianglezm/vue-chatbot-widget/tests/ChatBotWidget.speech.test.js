@@ -287,7 +287,7 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             const id = lastId();
             wrapper.vm.$.setupState.regenerate(id);
             wrapper.vm.$.setupState.regenerate(id);
-            await nextTick();
+            await vi.advanceTimersByTimeAsync(0);
             expect(h.sent(h.chatbot, 'streaming')).toHaveLength(1);
         });
 
@@ -295,7 +295,7 @@ describe('ChatBotWidget: speech, audio and regenerate', () => {
             const wrapper = await h.mountWidget({ options: { useEmbeddings: false }, props: { tools, documents } });
             await conversation(wrapper);
             wrapper.vm.$.setupState.regenerate(lastId());
-            await nextTick();
+            await vi.advanceTimersByTimeAsync(0);
             expect(h.sent(h.chatbot, 'streaming')[0]).toMatchObject({ tools, documents: ['doc a', 'doc b'] });
         });
 

@@ -172,3 +172,40 @@ describe('ChatBotWidget with embeddings', () => {
         expect(h.sent(h.embedder, 'reset')).toHaveLength(1);
     });
 });
+
+describe('ChatBotWidget with tools and documents that are always given', () => {
+    const h = useWidgetHarness();
+    const always = [
+        { name: 'getDocument', description: 'reads a page', always: true },
+        { name: 'weather', description: 'get the weather' },
+        { name: 'email', description: 'send an email', always: false },
+    ];
+    const pages = [{ title: 'how to write', content: 'b', always: true }, { title: 'how is the weather', content: 'a' }, { title: 'how to count', content: 'c' }];
+    const plain = ({ name, description }) => ({ name, description });
+    // only what speaks of the weather is close to the message
+    const aboutWeather = (text) => (text.includes('weather') ? [1, 0] : [0, 1]);
+    const ask = async (options, mounting = {}) => {
+        const wrapper = await h.mountWidget({ options, props: { tools: always, documents: pages }, ...mounting });
+        await h.open(wrapper);
+        await h.type(wrapper, 'what is the weather?');
+        await h.send(wrapper);
+        await h.embed(aboutWeather);
+        return h.sent(h.chatbot, 'streaming')[0];
+    };
+
+    it('are given whatever their score, and do not count in the most results', async () => {
+        const asked = await ask({ useEmbeddings: true, maxResults: 1 });
+        expect(asked.tools).toEqual([plain(always[0]), plain(always[1])]);
+        expect(asked.documents).toEqual(['how to write', 'how is the weather']);
+    });
+
+    it.each([
+        ['with embeddings off', { useEmbeddings: false }],
+        ['with embeddings on', { useEmbeddings: true, threshold: 0 }],
+    ])('the model is not told of the flag, %s', async (_when, options) => {
+        const asked = await ask(options);
+        expect(asked.tools).toStrictEqual(always.map(plain));
+        // (the app's own objects are not changed)
+        expect(always[0].always).toBe(true);
+    });
+});

@@ -24,18 +24,33 @@ export interface ChatContext {
     documents: string[] | null;
 }
 
+/** an app marks with `always: true` what the model must be told about whatever the message is, ie: `getDocument` */
+const isAlways = (item: unknown): boolean => (item as { always?: unknown }).always === true;
+
+// the mark is for the widget: a tool is written into the prompt as it is
+const unmarked = (tool: WireTool): WireTool => {
+    if(!('always' in tool)){
+        return tool;
+    }
+    const copy: Record<string, unknown> = { ...tool };
+    delete copy.always;
+    return copy as unknown as WireTool;
+};
+
 /**
- * The tools and documents that go to the model with a message: the ones whose vectors are close to the message's, or all of them
- * when the option is off, when there is no embeddings worker, or when they could not be searched.
+ * The tools and documents that go to the model with a message: the ones whose vectors are close to the message's, and the ones
+ * that the app marked `always`, or all of them when the option is off, when there is no embeddings worker, or when they could not
+ * be searched.
  *
  * The vectors are brought up to date before every search: a text that was embedded before is read from the cache, and another
  * model or server gives another set. The embedding model is loaded when a message first needs it.
  */
 export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, emitter }: RetrievalDeps) {
     const provider = embeddingStore;
-    const tools = new VectorCollection<WireTool>({ provider, cache: embeddingStore.vectors, id: toolId, chunks: (tool) => [toolText(tool)] });
-    const documents = new VectorCollection<{ title: string }>({
+    const tools = new VectorCollection<WireTool>({ provider, cache: embeddingStore.vectors, id: toolId, chunks: (tool) => [toolText(tool)], always: isAlways });
+    const documents = new VectorCollection<{ title: string; always: boolean }>({
         provider, cache: embeddingStore.vectors, id: (document) => document.title, chunks: (document) => [documentText(document)],
+        always: isAlways,
     });
     // the configuration that the cache was last cleared of the others for
     let prunedFor = '';
@@ -46,12 +61,17 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
         documents: props.documents ? vectorStore.documentsKeys() : null,
     });
 
+    // the titles of the documents that the app marked (the store keeps the titles and the content only)
+    const pinnedTitles = () => new Set((props.documents as Array<{ title: string }> | null | undefined)?.filter(isAlways).map((d) => d.title));
+    const forModel = ({ tools, documents }: ChatContext): ChatContext => ({ tools: tools?.map(unmarked) ?? null, documents });
+
     const search = async (message: string): Promise<ChatContext> => {
         const all = everything();
         const config = embeddingStore.config;
         const named = canonicalize(config);
         await tools.sync(all.tools ?? []);
-        await documents.sync((all.documents ?? []).map((title) => ({ title })));
+        const pinned = pinnedTitles();
+        await documents.sync((all.documents ?? []).map((title) => ({ title, always: pinned.has(title) })));
         // the question has to be embedded by what embedded the rest (nothing is awaited between this and the call)
         if(canonicalize(embeddingStore.config) !== named){
             throw new Error('the options of the embeddings changed while the tools and documents were embedded');
@@ -72,8 +92,7 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
         };
     };
 
-    /** what goes to the model with this message. It does not reject: a search that fails is said, and gives everything. */
-    const contextFor = async (message: string): Promise<ChatContext> => {
+    const find = async (message: string): Promise<ChatContext> => {
         const all = everything();
         if(!options.useEmbeddings || !(all.tools?.length || all.documents?.length)){
             return all;
@@ -106,6 +125,9 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
             return all;
         }
     };
+
+    /** what goes to the model with this message. It does not reject: a search that fails is said, and gives everything. */
+    const contextFor = async (message: string): Promise<ChatContext> => forModel(await find(message));
 
     return { contextFor };
 }
