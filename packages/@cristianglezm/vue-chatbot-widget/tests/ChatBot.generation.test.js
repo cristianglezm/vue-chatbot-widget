@@ -8,6 +8,7 @@ vi.mock('../src/services/remoteClient', () => ({
 }));
 vi.mock('@huggingface/transformers', () => ({
     pipeline: vi.fn(), env: {}, mean_pooling: vi.fn(), RawAudio: class {},
+    InterruptableStoppingCriteria: class { interrupt(){} },
     TextStreamer: class {
         constructor(tokenizer, options) { this.tokenizer = tokenizer; this.options = options; hf.streamers.push(this); }
     },
@@ -53,17 +54,17 @@ describe('the generation options reach the request', () => {
             ['streamingChat with a template', () => fns.streamingChat(messages, vi.fn(), { generation, tools, chat_template: 't' }), 'RENDERED', { streamer: expect.anything() }],
         ])('%s generates with them', async (_name, run, input, extra) => {
             await run();
-            expect(model).toHaveBeenCalledWith(input, { ...sampled, ...extra });
+            expect(model).toHaveBeenCalledWith(input, { ...sampled, ...extra, stopping_criteria: expect.anything() });
         });
 
         it('a temperature of 0 is greedy and the sampling options are not given', async () => {
             await fns.chat(messages, { generation: { temperature: 0, top_k: 20, max_tokens: 32 } });
-            expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 32, do_sample: false });
+            expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 32, do_sample: false, stopping_criteria: expect.anything() });
         });
 
         it('what is not given is what the browser did before it had options: greedy, 256 tokens', async () => {
             await fns.chat(messages, { generation: { top_k: 20 } });
-            expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false });
+            expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false, stopping_criteria: expect.anything() });
         });
     });
 

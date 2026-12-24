@@ -247,7 +247,8 @@ Give an `observation` to tell the model what a tool came to: it is asked again w
 The observation is wrapped in `<tool_response>`, is not shown, and is not kept for later messages; the model sees only the
 last one. Keep it short, ie: `selectSpecies: ok, species (2, 3)`. It stops when the model answers without one, asks for the
 same thing again, something has to be confirmed, or after "Max tool steps" (10 by default, an option of the person). While
-it goes on the chat says which step it is, with a button to stop it.
+it goes on the chat says which step it is, with a button to stop it, which also ends the
+answer that is being written.
 
 The `onConfirm` of a command in `commandsToConfirm` can return a result, or a promise of one, the same way. What arrives after
 the chat was cleared is not shown.

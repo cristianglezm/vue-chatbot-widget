@@ -304,6 +304,7 @@ describe('the steps of the tools, and stopping them', () => {
     it('stopped while the model answers: no tool of that answer is run, and nothing more is asked', () => {
         reply('call 1');
         store.stopTools();
+        expect(worker.posted.at(-1)).toEqual({ jobType: 'abort' });
         expect(store.toolStep).toBe(0);
         expect(done).not.toHaveBeenCalled();
         reply('call 2');

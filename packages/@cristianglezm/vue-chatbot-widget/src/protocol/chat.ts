@@ -20,6 +20,7 @@ export interface ChatRequest {
 export type ChatJob =
     | { jobType: 'loadModel'; modelOptions: ModelOptions; force?: boolean }
     | { jobType: 'reset' }
+    | { jobType: 'abort' }
     | ({ jobType: 'chat' | 'streaming'; generation: GenerationOptions } & ChatRequest)
     | ({ jobType: 'rChat' | 'rStreaming'; remoteOptions: RemoteChatOptions } & ChatRequest)
     | { jobType: 'embeddings'; type: EmbeddingKind; texts: string[] }
@@ -45,7 +46,7 @@ export type ChatEvent =
 
 /** Every job that the chat worker takes, so that a test can say that the worker takes exactly these. */
 export const CHAT_JOBS = [
-    'loadModel', 'reset', 'chat', 'streaming', 'rChat', 'rStreaming', 'embeddings', 'rEmbeddings',
+    'loadModel', 'reset', 'abort', 'chat', 'streaming', 'rChat', 'rStreaming', 'embeddings', 'rEmbeddings',
 ] as const satisfies readonly ChatJob['jobType'][];
 
 /** What the chat worker may add to what it says, when it has it: an error says `aborted` when the wasm runtime gave up. */

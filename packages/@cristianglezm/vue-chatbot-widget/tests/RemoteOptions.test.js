@@ -3,7 +3,7 @@ import { mountWithPinia } from './helpers/mountWithPinia';
 import { createPinia, setActivePinia } from 'pinia';
 
 vi.mock('@huggingface/transformers', () => ({
-    pipeline: vi.fn(), env: {}, TextStreamer: class {}, mean_pooling: vi.fn(), RawAudio: class {},
+    pipeline: vi.fn(), env: {}, TextStreamer: class {}, InterruptableStoppingCriteria: class { interrupt(){} }, mean_pooling: vi.fn(), RawAudio: class {},
 }));
 vi.mock('kokoro-js', () => ({ KokoroTTS: { from_pretrained: vi.fn() }, TextSplitterStream: class {} }));
 // jsdom has no Cache Storage (only the voices comparison mounts a panel that creates one)

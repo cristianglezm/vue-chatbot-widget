@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { useWidgetHarness } from './helpers/widgetHarness';
 
-vi.mock('@huggingface/transformers', () => ({ pipeline: vi.fn(), env: {}, TextStreamer: class {}, mean_pooling: vi.fn(), RawAudio: class {} }));
+vi.mock('@huggingface/transformers', () => ({ pipeline: vi.fn(), env: {}, TextStreamer: class {}, InterruptableStoppingCriteria: class { interrupt(){} }, mean_pooling: vi.fn(), RawAudio: class {} }));
 vi.mock('kokoro-js', () => ({ KokoroTTS: { from_pretrained: vi.fn() }, TextSplitterStream: class {} }));
 
 // jsdom has no layout: the widget is 300x120 closed and 300x500 with the chat open (window: 1024x768)

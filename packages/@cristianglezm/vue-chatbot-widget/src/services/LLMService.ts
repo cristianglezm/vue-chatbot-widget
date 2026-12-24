@@ -17,7 +17,11 @@ export interface LocalChatModel {
         (text: string, options: Config): Promise<{ attention_mask: unknown }>;
         apply_chat_template(messages: PromptMessage[], options: Config): Promise<string>;
     };
-    model(inputs: unknown, options: Config): Promise<{ last_hidden_states?: Normalizable; logits?: Normalizable; token_embeddings?: Normalizable }>;
+    model: {
+        (inputs: unknown, options: Config): Promise<{ last_hidden_states?: Normalizable; logits?: Normalizable; token_embeddings?: Normalizable }>;
+        /** what generating runs for each token */
+        forward?: (...inputs: unknown[]) => Promise<unknown>;
+    };
 }
 interface Normalizable { normalize(p: number, dim: number): unknown }
 
@@ -49,6 +53,8 @@ const vectorOf = (response: unknown): number[] => {
 /** What generation takes from transformers.js: given, not imported, so that this service touches no library. */
 export interface LLMLibrary {
     TextStreamer: new (tokenizer: unknown, options: { skip_prompt: boolean; callback_function: (text: string) => void }) => unknown;
+    /** a criterion that ends generating when it is told to */
+    InterruptableStoppingCriteria: new () => { interrupt(): void };
     meanPooling: (embedding: unknown, attentionMask: unknown) => { data: ArrayLike<number> };
 }
 
@@ -73,15 +79,65 @@ export interface LocalChatContext extends ChatContext {
 
 type LocalResult = Array<{ generated_text: unknown }>;
 
+// lets the messages that wait for this thread in. A message, not a timer: a timer is held back for milliseconds when it repeats
+const breathe = () => new Promise<void>((resolve) => {
+    const channel = new MessageChannel();
+    channel.port1.onmessage = () => {
+        channel.port1.close();
+        resolve();
+    };
+    channel.port2.postMessage(null);
+});
+
+// generating awaits `forward` for each token, but on the CPU that never gives the thread back: nobody could say "stop"
+const pausing = new WeakSet<object>();
+const pauseBetweenTokens = ({ model }: LocalChatModel) => {
+    const forward = model?.forward;
+    if(!forward || pausing.has(model)){
+        return;
+    }
+    model.forward = async (...inputs: unknown[]) => {
+        await breathe();
+        return forward.apply(model, inputs);
+    };
+    pausing.add(model);
+};
+
+const isAbort = (error: unknown) => (error as { name?: string } | null)?.name === 'AbortError';
+
 /**
  * Chat and embeddings, from the model in the browser and from a server. The model, the pieces of the library and the client of the
  * server are given, so a service can be built with fakes, and the loader of the model is the one place that imports transformers.js.
  */
 export class LLMService {
     readonly #deps: LLMServiceDeps;
+    // how to end each of the answers that are being written
+    readonly #writing = new Set<() => void>();
 
     constructor(deps: LLMServiceDeps) {
         this.#deps = deps;
+    }
+
+    /** Ends what is being written: each answer is what it had. */
+    interrupt(): void {
+        this.#writing.forEach((stop) => stop());
+    }
+
+    // runs a request to a server that `interrupt` cancels; cancelled, it gives `sofar`
+    async #cancellable(run: (signal: AbortSignal) => Promise<string>, sofar: () => string): Promise<string> {
+        const controller = new AbortController();
+        const stop = () => controller.abort();
+        this.#writing.add(stop);
+        try{
+            return await run(controller.signal);
+        }catch(error){
+            if(controller.signal.aborted && isAbort(error)){
+                return sofar();
+            }
+            throw error;
+        }finally{
+            this.#writing.delete(stop);
+        }
     }
 
     /** What the model in the browser generates with: the options over what it did before it had any. */
@@ -106,17 +162,26 @@ export class LLMService {
         messages: PromptMessage[], { tools = null, documents = null, chat_template = null, generation }: LocalChatContext,
         streamer?: (model: LocalChatModel) => unknown,
     ): Promise<LocalResult> {
-        const model = await this.#deps.model.getInstance();
-        const config = this.#localConfig(generation);
-        const withStreamer = (): Config => streamer ? { ...config, streamer: streamer(model) } : config;
-        if(!usesTemplate(chat_template, tools, documents)){
-            return model(messages, withStreamer());
+        const stopping = new this.#deps.library.InterruptableStoppingCriteria();
+        const stop = () => stopping.interrupt();
+        // (from here: a stop while the model is still loading counts too)
+        this.#writing.add(stop);
+        try{
+            const model = await this.#deps.model.getInstance();
+            pauseBetweenTokens(model);
+            const config = { ...this.#localConfig(generation), stopping_criteria: stopping };
+            const withStreamer = (): Config => streamer ? { ...config, streamer: streamer(model) } : config;
+            if(!usesTemplate(chat_template, tools, documents)){
+                return await model(messages, withStreamer());
+            }
+            const rendered = await model.tokenizer.apply_chat_template(messages, {
+                chat_template, tokenize: false, add_generation_prompt: true, tools: tools ?? [], documents: documents ?? [],
+            });
+            const output = await model(rendered, withStreamer());
+            return [{ generated_text: formatToChatML(output[0].generated_text as string) }];
+        }finally{
+            this.#writing.delete(stop);
         }
-        const rendered = await model.tokenizer.apply_chat_template(messages, {
-            chat_template, tokenize: false, add_generation_prompt: true, tools: tools ?? [], documents: documents ?? [],
-        });
-        const output = await model(rendered, withStreamer());
-        return [{ generated_text: formatToChatML(output[0].generated_text as string) }];
     }
 
     /** A reply from the model in the browser. */
@@ -136,10 +201,12 @@ export class LLMService {
     /** A reply from a server: its text. */
     async rChat(messages: PromptMessage[], remoteOptions: Partial<RemoteChatOptions> | undefined, { tools = null, documents = null, chat_template = null }: ChatContext = {}): Promise<string> {
         const { client, body } = this.#remote(remoteOptions);
-        const { content, reasoning_content, reasoning } = (await client.chat({ ...body, messages: renderForServer(messages, chat_template, tools, documents) })).choices[0].message;
-        // a server that sends the thinking apart: it is the <think> text that everything after this splits, so there is one way to carry it
-        const thought = reasoning_content ?? reasoning;
-        return (thought ? `${OPEN_TAG}${thought}${CLOSE_TAG}` : '') + (content ?? '');
+        return this.#cancellable(async (signal) => {
+            const { content, reasoning_content, reasoning } = (await client.chat({ ...body, messages: renderForServer(messages, chat_template, tools, documents) }, { signal })).choices[0].message;
+            // a server that sends the thinking apart: it is the <think> text that everything after this splits, so there is one way to carry it
+            const thought = reasoning_content ?? reasoning;
+            return (thought ? `${OPEN_TAG}${thought}${CLOSE_TAG}` : '') + (content ?? '');
+        }, () => '');
     }
 
     /** A reply from a server, given to `callback` as it is written; it returns all of it. */
@@ -156,20 +223,22 @@ export class LLMService {
             out += piece;
             callback(piece);
         };
-        for await(const chunk of client.chatStream({ ...body, messages: renderForServer(messages, chat_template, tools, documents) })){
-            const delta = chunk.choices?.[0]?.delta;
-            const thought = delta?.reasoning_content ?? delta?.reasoning;
-            if(thought){
-                give(thinking ? thought : OPEN_TAG + thought);
-                thinking = true;
+        return this.#cancellable(async (signal) => {
+            for await(const chunk of client.chatStream({ ...body, messages: renderForServer(messages, chat_template, tools, documents) }, { signal })){
+                const delta = chunk.choices?.[0]?.delta;
+                const thought = delta?.reasoning_content ?? delta?.reasoning;
+                if(thought){
+                    give(thinking ? thought : OPEN_TAG + thought);
+                    thinking = true;
+                }
+                const content = delta?.content;
+                if(content){
+                    give(thinking ? CLOSE_TAG + content : content);
+                    thinking = false;
+                }
             }
-            const content = delta?.content;
-            if(content){
-                give(thinking ? CLOSE_TAG + content : content);
-                thinking = false;
-            }
-        }
-        return out;
+            return out;
+        }, () => out);
     }
 
     /** The embedding of a text from the model in the browser (the mean of its last hidden states). */

@@ -3,7 +3,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { nextTick } from 'vue';
 import { useWidgetHarness } from './helpers/widgetHarness';
 
-vi.mock('@huggingface/transformers', () => ({ pipeline: vi.fn(), env: {}, TextStreamer: class {}, mean_pooling: vi.fn(), RawAudio: class {} }));
+vi.mock('@huggingface/transformers', () => ({ pipeline: vi.fn(), env: {}, TextStreamer: class {}, InterruptableStoppingCriteria: class { interrupt(){} }, mean_pooling: vi.fn(), RawAudio: class {} }));
 vi.mock('kokoro-js', () => ({ KokoroTTS: { from_pretrained: vi.fn() }, TextSplitterStream: class {} }));
 
 const tools = [{ name: 'weather', description: 'get the weather' }, { name: 'email', description: 'send an email' }];

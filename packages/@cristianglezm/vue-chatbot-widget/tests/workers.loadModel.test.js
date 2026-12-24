@@ -9,7 +9,7 @@ const workers = {
     chatbot: {
         file: '../src/workers/chatbot.worker.ts',
         mock: ['../src/stores/ChatBotStore/ChatBot', 'ChatBot'],
-        extra: { getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() },
+        extra: { getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn(), interrupt: vi.fn() },
     },
     kokoro: {
         file: '../src/workers/kokoro.worker.ts',

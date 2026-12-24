@@ -37,6 +37,7 @@ const make = (over: { model?: LocalChatModel; remote?: ReturnType<typeof fakeSer
         model: { getInstance },
         library: {
             TextStreamer: class { constructor(tokenizer: unknown, options: never) { streamers.push({ tokenizer, options }); } } as never,
+            InterruptableStoppingCriteria: class { interrupted = false; interrupt(){ this.interrupted = true; } },
             meanPooling,
         },
         remoteClient: server.remoteClient,
@@ -58,13 +59,13 @@ describe('LLMService: the model in the browser', () => {
     it('chat: the model is given the messages, greedy and 256 tokens, and its output is returned as it is', async () => {
         const { service, model } = make();
         expect(await service.chat(messages, {})).toEqual([{ generated_text: 'answer' }]);
-        expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false });
+        expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false, stopping_criteria: expect.anything() });
     });
 
     it('chat with no context at all is a chat with an empty one (it was a TypeError)', async () => {
         const { service, model } = make();
         await expect(service.chat(messages)).resolves.toEqual([{ generated_text: 'answer' }]);
-        expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false });
+        expect(model).toHaveBeenCalledWith(messages, { max_new_tokens: 256, do_sample: false, stopping_criteria: expect.anything() });
     });
 
     it('chat with a template: the model is given the template rendered by its tokenizer, and the text is read as messages', async () => {
@@ -74,7 +75,7 @@ describe('LLMService: the model in the browser', () => {
         expect(fake.tokenizer.apply_chat_template).toHaveBeenCalledWith(messages, {
             chat_template: template, tokenize: false, add_generation_prompt: true, tools, documents: [],
         });
-        expect(fake.model).toHaveBeenCalledWith('RENDERED', { max_new_tokens: 256, do_sample: false });
+        expect(fake.model).toHaveBeenCalledWith('RENDERED', { max_new_tokens: 256, do_sample: false, stopping_criteria: expect.anything() });
         expect(out).toEqual([{ generated_text: [{ role: 'system', content: 'Be brief.' }, { role: 'assistant', content: 'ok' }] }]);
     });
 
@@ -317,5 +318,78 @@ describe('LLMService: services are their own', () => {
         const two = make({ model: b.model }).service;
         expect(await one.chat(messages, {})).toEqual([{ generated_text: 'a' }]);
         expect(await two.chat(messages, {})).toEqual([{ generated_text: 'b' }]);
+    });
+});
+
+describe('LLMService: stopping what is being written', () => {
+    // a model that writes token by token as the library does: it awaits `forward` for each, and ends when a criterion says so
+    const writing = () => {
+        const written: number[] = [];
+        const forward = vi.fn(async () => ({}));
+        const inner = Object.assign(vi.fn(), { forward });
+        const model = vi.fn(async (_input: unknown, config: { stopping_criteria: { interrupted: boolean } }) => {
+            for(let i = 0; i < 50 && !config.stopping_criteria.interrupted; i++){
+                await inner.forward();
+                written.push(i);
+            }
+            return [{ generated_text: `${written.length} tokens` }];
+        }) as unknown as LocalChatModel & ReturnType<typeof vi.fn>;
+        model.model = inner as never;
+        return { model, written, forward };
+    };
+    // as a message from the main thread does: it is only read when the thread is free
+    const later = (run: () => void) => {
+        const channel = new MessageChannel();
+        channel.port1.onmessage = () => { channel.port1.close(); run(); };
+        channel.port2.postMessage(null);
+    };
+
+    it('a model in the browser lets a message in between tokens, and ends the answer with what it has', async () => {
+        const { model, written, forward } = writing();
+        const { service } = make({ model });
+        const reply = service.chat(messages, {});
+        later(() => service.interrupt());
+        await reply;
+        expect(written.length).toBeLessThan(5);
+        expect(forward).toHaveBeenCalledTimes(written.length);
+    });
+
+    it('an interrupt ends only what was being written: the next answer is whole, and the model is paused once per token', async () => {
+        const { model, written } = writing();
+        const { service } = make({ model });
+        const first = service.streamingChat(messages, () => {}, {});
+        service.interrupt();
+        await first;
+        expect(written).toHaveLength(0);
+        const paused = model.model.forward;
+        await service.chat(messages, {});
+        expect(written).toHaveLength(50);
+        expect(model.model.forward).toBe(paused);
+    });
+
+    it.each(['rChat', 'rStreamingChat'] as const)('%s: the request to a server is cancelled and what had arrived is the answer', async (method) => {
+        const server = fakeServer();
+        let signal: AbortSignal | undefined;
+        const cancelled = (given: AbortSignal) => new Promise<never>((_resolve, reject) => {
+            signal = given;
+            given.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+        });
+        server.client.chat = vi.fn((_body: unknown, options: { signal: AbortSignal }) => cancelled(options.signal)) as never;
+        server.client.chatStream = vi.fn(async function* (_body: unknown, options: { signal: AbortSignal }) {
+            yield { choices: [{ delta: { content: 'so far' } }] };
+            await cancelled(options.signal);
+        }) as never;
+        const { service } = make({ remote: server });
+        const pieces: string[] = [];
+        const reply = method === 'rChat' ? service.rChat(messages, {}) : service.rStreamingChat(messages, (t) => pieces.push(t), {});
+        await vi.waitFor(() => expect(signal).toBeDefined());
+        service.interrupt();
+        await expect(reply).resolves.toBe(method === 'rChat' ? '' : 'so far');
+    });
+
+    it('any other failure of a server is still a failure', async () => {
+        const server = fakeServer();
+        server.client.chat = vi.fn(async () => { throw new Error('down'); }) as never;
+        await expect(make({ remote: server }).service.rChat(messages, {})).rejects.toThrow('down');
     });
 });

@@ -5,6 +5,7 @@ import { rChat } from '../stores/ChatBotStore/ChatBot';
 import { ChatBot } from '../stores/ChatBotStore/ChatBot';
 import { rStreamingChat } from '../stores/ChatBotStore/ChatBot';
 import { streamingChat } from '../stores/ChatBotStore/ChatBot';
+import { interrupt } from '../stores/ChatBotStore/ChatBot';
 import { errorEvent } from '../services/runtimeAbort';
 import type { ChatJob, ChatEvent, LocalChatResult, ModelOptions } from '../protocol';
 /**
@@ -24,6 +25,7 @@ import type { ChatJob, ChatEvent, LocalChatResult, ModelOptions } from '../proto
  * @param {String} e.data.jobType - The type of job requested by the main thread. Possible values:
  *   - `"loadModel"`: Load the model with new configuration options.
  *   - `"reset"`: Reset the chatbot model and clear its state.
+ *   - `"abort"`: End the answer that is being written.
  *   - `"streaming"`: Handle a streaming chat request, process the response and sends the tokens.
  *   - `"rStreaming"`: Handle server(llamacpp server, OpenAI, ...) streaming chat requests, process the response and sends the tokens.
  *   - `"chat"`: Handle a non-streaming chat request and send the response back.
@@ -291,6 +293,10 @@ const _getREmbeddings = async (job: Job<'rEmbeddings'>) => {
 (self as unknown as { onmessage: (e: MessageEvent<ChatJob>) => unknown }).onmessage = async (e) => {
     const job = e.data;
     switch(job.jobType){
+        // the answer that is being written is still sent, as far as it got
+        case "abort":
+            interrupt();
+            break;
         case "loadModel":{
           try{
             await loadModel(job.modelOptions, job.force);

@@ -404,6 +404,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
                 return;
             }
             stopped = true;
+            send({ jobType: 'abort' });
             dropTurn();
             this.addMessage('info', 'Stopped.');
         },

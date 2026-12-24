@@ -44,6 +44,7 @@ describe('the chatbot worker: its jobs', () => {
     const functions = () => ({
         chat: vi.fn(async () => [{ generated_text: 'chat' }]),
         rChat: vi.fn(async () => 'remote chat'),
+        interrupt: vi.fn(),
         streamingChat: vi.fn(async (_m, callback) => { callback('a'); callback('b'); return [{ generated_text: 'ab' }]; }),
         rStreamingChat: vi.fn(async (_m, callback) => { callback('x'); callback('y'); return 'xy'; }),
         getEmbeddings: vi.fn(async (text) => [text.length]),
@@ -53,6 +54,12 @@ describe('the chatbot worker: its jobs', () => {
 
     beforeEach(async () => { w.record(); await w.setup(functions()); });
     afterEach(() => w.unmock());
+
+    it('abort: ends what is being written, and says nothing of its own', async () => {
+        await w.run({ jobType: 'abort' });
+        expect(w.fns().interrupt).toHaveBeenCalledOnce();
+        expect(w.posted).toEqual([]);
+    });
 
     it('chat: the answer, then done', async () => {
         await w.run({ jobType: 'chat', messages, ...extra });

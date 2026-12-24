@@ -1,6 +1,6 @@
 import { pipeline } from '@huggingface/transformers';
 import { env } from '@huggingface/transformers';
-import { TextStreamer } from '@huggingface/transformers';
+import { TextStreamer, InterruptableStoppingCriteria } from '@huggingface/transformers';
 import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
@@ -64,9 +64,12 @@ export const ChatBot = createChatBot();
  */
 export const llm = new LLMService({
     model: ChatBot,
-    library: { TextStreamer, meanPooling: mean_pooling } as unknown as LLMLibrary,
+    library: { TextStreamer, InterruptableStoppingCriteria, meanPooling: mean_pooling } as unknown as LLMLibrary,
     remoteClient: createRemoteClient
 });
+
+/** Ends the answer that is being written: it is answered with what it had. */
+export const interrupt = () => llm.interrupt();
 
 /**
  * @brief Handles server side streaming chat requests with optional tools, documents, and templates.

@@ -77,6 +77,7 @@ describe('the chat worker speaks the protocol', () => {
     const jobs: ChatJob[] = [
         { jobType: 'loadModel', modelOptions: chatModel, force: false },
         { jobType: 'reset' },
+        { jobType: 'abort' },
         { jobType: 'chat', ...request, generation },
         { jobType: 'streaming', ...request, generation },
         { jobType: 'rChat', ...request, remoteOptions: remoteChat },
@@ -88,6 +89,7 @@ describe('the chat worker speaks the protocol', () => {
     const functions = () => ({
         chat: vi.fn(async () => answer.jobType === 'response' ? answer.response : null),
         rChat: vi.fn(async () => 'remote chat'),
+        interrupt: vi.fn(),
         streamingChat: vi.fn(async (_m: unknown, callback: (t: string) => void) => { callback('a'); return answer.jobType === 'response' ? answer.response : null; }),
         rStreamingChat: vi.fn(async (_m: unknown, callback: (t: string) => void) => { callback('x'); return 'xy'; }),
         getEmbeddings: vi.fn(async (text: string) => [text.length]),
@@ -116,18 +118,18 @@ describe('the chat worker speaks the protocol', () => {
         // a failure is the one thing that a run of the jobs above does not show
         const failing = { ...functions(), chat: vi.fn().mockRejectedValue(boom) };
         await w.setup(failing, loaderOf(chatModel));
-        await w.run(jobs[2]);
+        await w.run(jobs[3]);
         for(const message of w.posted) { seen.add(message.jobType); }
         expect([...seen].sort()).toEqual(Object.keys(CHAT_EVENT_FIELDS).sort());
     });
 
     it('answers a request with the typed events, in order', async () => {
         await w.setup(functions(), loaderOf(chatModel));
-        await w.run(jobs[2]);
+        await w.run(jobs[3]);
         const local: ChatEvent[] = [answer, { jobType: 'done' }];
         expect(w.posted).toEqual(local);
         await w.setup(functions(), loaderOf(chatModel));
-        await w.run(jobs[5]);
+        await w.run(jobs[6]);
         const streamed: ChatEvent[] = [
             { jobType: 'streaming', response: 'x' }, { jobType: 'response', response: 'xy' }, { jobType: 'done' },
         ];
