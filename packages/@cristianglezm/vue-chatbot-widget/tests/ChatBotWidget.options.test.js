@@ -188,4 +188,20 @@ describe('ChatBotWidget: options, panels and config', () => {
             expect(h.busy(wrapper)).toBe(true);
         });
     });
+
+    describe('the steps of the tools', () => {
+        it('are shown while there are some, with a button that stops them', async () => {
+            const wrapper = await h.mountWidget();
+            await h.open(wrapper);
+            const stop = () => wrapper.find('[data-testid="stop-tools"]');
+            expect(stop().exists()).toBe(false);
+            const stopTools = vi.spyOn(h.chatStore, 'stopTools');
+            h.chatStore.maxToolRounds = 5;
+            h.chatStore.toolStep = 2;
+            await nextTick();
+            expect(wrapper.text()).toContain('Tool step 2 of 5');
+            await stop().trigger('click');
+            expect(stopTools).toHaveBeenCalledOnce();
+        });
+    });
 });

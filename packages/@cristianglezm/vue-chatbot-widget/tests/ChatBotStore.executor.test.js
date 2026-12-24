@@ -265,3 +265,100 @@ describe('an executor that has something to tell the model', () => {
         expect(asked()).toHaveLength(1);
     });
 });
+
+describe('the steps of the tools, and stopping them', () => {
+    let store, worker, done;
+
+    beforeEach(async () => {
+        localStorage.clear();
+        const m = await freshStores();
+        store = m.useChatBotStore();
+        worker = new FakeWorker();
+        store.registerWorker(() => worker);
+        store.wm.ensureWorker('chatbot');
+        done = vi.fn();
+        store.channel.on('ChatBotWidget#done', done);
+        store.isLocal = false;
+        store.executor = vi.fn((call) => (call.startsWith('call') ? { observation: `${call}: ok` } : { textForUser: [call] }));
+        await store.addMessage('user', 'go');
+        await store.requestStreamingChat({});
+    });
+
+    const reply = (text) => {
+        worker.reply({ jobType: 'response', response: text });
+        worker.reply({ jobType: 'done' });
+    };
+    const asked = () => worker.posted.filter((job) => job.jobType === 'rStreaming');
+    const shown = () => store.chatHistory.map((m) => [m.role, m.content]);
+
+    it('says which round it is, and none when the turn is over', () => {
+        expect(store.toolStep).toBe(0);
+        reply('call 1');
+        expect(store.toolStep).toBe(1);
+        reply('call 2');
+        expect(store.toolStep).toBe(2);
+        reply('there');
+        expect(store.toolStep).toBe(0);
+    });
+
+    it('stopped while the model answers: no tool of that answer is run, and nothing more is asked', () => {
+        reply('call 1');
+        store.stopTools();
+        expect(store.toolStep).toBe(0);
+        expect(done).not.toHaveBeenCalled();
+        reply('call 2');
+        expect(store.executor).toHaveBeenCalledOnce();
+        expect(asked()).toHaveLength(2);
+        expect(done).toHaveBeenCalledOnce();
+        expect(shown()).toEqual([['user', 'go'], ['info', 'Stopped.']]);
+    });
+
+    it('stopped while a tool runs: what it did is told, and nothing more is asked', async () => {
+        reply('call 1');
+        const work = gate();
+        store.executor = () => work.promise;
+        reply('call 2');
+        store.stopTools();
+        work.open({ infoForUser: ['bred'], observation: 'ok' });
+        await flush();
+        expect(asked()).toHaveLength(2);
+        expect(done).toHaveBeenCalledOnce();
+        expect(shown()).toEqual([['user', 'go'], ['info', 'Stopped.'], ['info', 'bred']]);
+    });
+
+    it('stopped before the worker is done with a round: the next is not sent', () => {
+        worker.reply({ jobType: 'response', response: 'call 1' });
+        store.stopTools();
+        worker.reply({ jobType: 'done' });
+        expect(asked()).toHaveLength(1);
+        expect(done).toHaveBeenCalledOnce();
+    });
+
+    it('the next message is answered as usual', async () => {
+        reply('call 1');
+        store.stopTools();
+        reply('call 2');
+        await store.requestStreamingChat({});
+        reply('hello');
+        expect(shown().at(-1)).toEqual(['assistant', 'hello']);
+    });
+
+    it.each([
+        ['there is no turn of tools', () => {}],
+        ['the turn is over', () => { reply('call 1'); reply('there'); }],
+    ])('stopping does nothing when %s', (_when, happen) => {
+        happen();
+        const before = shown();
+        store.stopTools();
+        expect(shown()).toEqual(before);
+    });
+
+    it.each([
+        ['cleared', () => store.clearMessages()],
+        ['answered with an error', () => worker.reply({ jobType: 'error', error: 'bad' })],
+    ])('shows no step once the chat is %s', async (_what, happen) => {
+        reply('call 1');
+        await happen();
+        expect(store.toolStep).toBe(0);
+    });
+});

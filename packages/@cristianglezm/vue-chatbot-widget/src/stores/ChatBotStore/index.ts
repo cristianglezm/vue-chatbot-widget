@@ -86,6 +86,8 @@ type Asked = { role: string; content: string };
 let turn: Turn | null = null;
 // the next round of it, sent when the worker is done with this one
 let next: (() => void) | null = null;
+// the person stopped the tools: what the model is writing is not run
+let stopped = false;
 
 const dispatch = ({ options, stream }: Turn, messages: Asked[]) => {
     const store = useChatBotStore();
@@ -99,12 +101,15 @@ const dispatch = ({ options, stream }: Turn, messages: Asked[]) => {
 };
 const startTurn = (messages: Asked[], options: AskOptions, stream: boolean) => {
     next = null;
+    stopped = false;
+    useChatBotStore().toolStep = 0;
     turn = { messages, options, stream, rounds: 0, calls: new Set() };
     dispatch(turn, messages);
 };
 const dropTurn = () => {
     turn = null;
     next = null;
+    useChatBotStore().toolStep = 0;
 };
 
 // a tool was called and there is something to tell the model about it
@@ -120,6 +125,7 @@ const goOn = (call: string, observation: string) => {
         store.addMessage('info', `Stopped after ${current.rounds} tool steps.`);
     }else{
         current.rounds++;
+        store.toolStep = current.rounds;
         current.calls.add(call);
         // only this round's: a small model repeats what it has been told before
         next = () => dispatch(current, [
@@ -138,7 +144,7 @@ const endRound = () => {
         channel.emit('ChatBotWidget#round');
         again();
     }else{
-        turn = null;
+        dropTurn();
         channel.emit('ChatBotWidget#done');
     }
 };
@@ -233,6 +239,9 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
             // what a model that thinks wrote while it thought is not the answer: the executor, the history and the voice get the answer
             // only (a tool call that it wrote in a thought is a thought), and the thought is kept on the message
             const { content: answer, reasoning } = splitReasoning(message.content);
+            if(stopped){
+                break;
+            }
             const pending = follow(() => chatbotStore.executor(answer), { asked: conversation, role: message.role as MessageRole, reasoning: reasoning ?? undefined, call: answer });
             if(pending){
                 running = pending;
@@ -330,6 +339,8 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             isModelLoaded: false,
             // how many times in a turn the model is asked again with what a tool came to; 0 is never
             maxToolRounds: 10,
+            // the round of the tools that is under way, 0 when there is none
+            toolStep: 0,
             isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
             modelOptions,
             oldModelOptions: null as ModelOptions | null,
@@ -386,6 +397,15 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         /** what the model may be given: the messages that are not the widget's own */
         __filterInfo(){
             return toRaw(this.chatHistory).filter((conv): conv is StoredMessage & { role: Role } => conv.role !== "info");
+        },
+        /** Ends the turn of tools: the model is not asked again, and the tool that it may be writing is not run. */
+        stopTools(){
+            if(!this.toolStep){
+                return;
+            }
+            stopped = true;
+            dropTurn();
+            this.addMessage('info', 'Stopped.');
         },
         async requestChat(options: AskOptions){
             startTurn(this.__filterInfo(), options, false);

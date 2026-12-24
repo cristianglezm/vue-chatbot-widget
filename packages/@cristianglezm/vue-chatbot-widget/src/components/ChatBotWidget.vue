@@ -34,6 +34,7 @@
             <TypingIndicator />
           </ChatMessage>
         </div>
+        <ToolSteps v-if="ChatBotStore.toolStep" :step="ChatBotStore.toolStep" :max="ChatBotStore.maxToolRounds" @stop="ChatBotStore.stopTools()" />
         <ChatInput v-model="chat.message" :busy="isBusy" @send="sendMessage()" />
       </div>
       <ModalDialog
@@ -260,6 +261,7 @@ import { useEmbeddingStore } from '../stores/EmbeddingStore';
 import { useRetrieval } from '../composables/useRetrieval';
 import EmbeddingOptions from './EmbeddingOptions.vue';
 import NumberField from './ui/NumberField.vue';
+import ToolSteps from './ToolSteps.vue';
 import { useWidgetPlacement } from '../composables/useWidgetPlacement';
 import SwitchPanel from './SwitchPanel.vue';
 import ChatBotModelOptions from './ChatBotModelOptions.vue';
