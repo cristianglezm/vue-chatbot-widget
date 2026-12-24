@@ -47,6 +47,11 @@ export interface ExecutorResult {
      * the chat does not wait for it.
      */
     done?: Promise<ExecutorResult | undefined | void>;
+    /**
+     * What came of the command, for the model: it is asked again with it, to call another tool or to answer. Keep it short, ie:
+     * `selectSpecies: ok, species (2, 3)`. It is not shown and not kept. Only the result of the call itself is read for it.
+     */
+    observation?: string;
 }
 
 /**
@@ -75,12 +80,75 @@ const commandFailed = (error: unknown) => {
     useErrorStore().push(`The command could not be run: ${error instanceof Error ? error.message : String(error)}`);
 };
 
-/** How what a result says is shown: the answer of a turn as the model's role, what comes later as `info`, which is not sent back. */
-interface Said { asked: number; role: MessageRole; reasoning?: string }
+// the request that is being answered: what was asked, to ask again with what a tool came to
+interface Turn { messages: Asked[]; options: AskOptions; stream: boolean; rounds: number; calls: Set<string> }
+type Asked = { role: string; content: string };
+let turn: Turn | null = null;
+// the next round of it, sent when the worker is done with this one
+let next: (() => void) | null = null;
 
-const tell = (result: unknown, { asked, role, reasoning }: Said) => {
+const dispatch = ({ options, stream }: Turn, messages: Asked[]) => {
+    const store = useChatBotStore();
+    const { chat_template = null, tools = null, documents = null } = options;
+    const request = { messages: toWire(messages as Parameters<typeof toWire>[0]), chat_template, tools, documents };
+    if(store.isLocal){
+        send({ jobType: stream ? "streaming" : "chat", ...request, generation: structuredClone(toRaw(store.generationOptions)) });
+    }else{
+        send({ jobType: stream ? "rStreaming" : "rChat", ...request, remoteOptions: structuredClone(toRaw(store.remoteOptions)) });
+    }
+};
+const startTurn = (messages: Asked[], options: AskOptions, stream: boolean) => {
+    next = null;
+    turn = { messages, options, stream, rounds: 0, calls: new Set() };
+    dispatch(turn, messages);
+};
+const dropTurn = () => {
+    turn = null;
+    next = null;
+};
+
+// a tool was called and there is something to tell the model about it
+const goOn = (call: string, observation: string) => {
+    const current = turn;
+    const store = useChatBotStore();
+    if(!current || !store.maxToolRounds){
+        return;
+    }
+    if(current.calls.has(call)){
+        store.addMessage('info', 'The model asked for the same thing again, so it was stopped.');
+    }else if(current.rounds >= store.maxToolRounds){
+        store.addMessage('info', `Stopped after ${current.rounds} tool steps.`);
+    }else{
+        current.rounds++;
+        current.calls.add(call);
+        // only this round's: a small model repeats what it has been told before
+        next = () => dispatch(current, [
+            ...current.messages,
+            { role: 'assistant', content: call },
+            { role: 'user', content: `<tool_response>\n${observation}\n</tool_response>` },
+        ]);
+    }
+};
+
+// the worker is done: with the turn, unless there is another round
+const endRound = () => {
+    const again = next;
+    next = null;
+    if(again){
+        channel.emit('ChatBotWidget#round');
+        again();
+    }else{
+        turn = null;
+        channel.emit('ChatBotWidget#done');
+    }
+};
+
+/** How what a result says is shown: the answer of a turn as the model's role, what comes later as `info`, which is not sent back. */
+interface Said { asked: number; role: MessageRole; reasoning?: string; call?: string }
+
+const tell = (result: unknown, { asked, role, reasoning, call }: Said) => {
     // an executor can leave out what it has nothing to say about
-    const { commandsToConfirm = [], textForUser = [], infoForUser = [], done } = (result ?? {}) as ExecutorResult;
+    const { commandsToConfirm = [], textForUser = [], infoForUser = [], done, observation } = (result ?? {}) as ExecutorResult;
     if(asked !== conversation){
         return;
     }
@@ -98,6 +166,10 @@ const tell = (result: unknown, { asked, role, reasoning }: Said) => {
     }
     if(done){
         done.then((later) => tell(later, { asked, role: 'info' })).catch(commandFailed);
+    }
+    // what has to be confirmed is the person's to decide: the model is not asked to go on
+    if(observation && call !== undefined && commandsToConfirm.length === 0){
+        goOn(call, observation);
     }
 };
 
@@ -141,6 +213,7 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
                 wm.restartWorker('chatbot');
                 chatbotStore.isModelLoaded = false;
             }
+            dropTurn();
             /// pending message done
             channel.emit('ChatBotWidget#done');
         }
@@ -160,7 +233,7 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
             // what a model that thinks wrote while it thought is not the answer: the executor, the history and the voice get the answer
             // only (a tool call that it wrote in a thought is a thought), and the thought is kept on the message
             const { content: answer, reasoning } = splitReasoning(message.content);
-            const pending = follow(() => chatbotStore.executor(answer), { asked: conversation, role: message.role as MessageRole, reasoning: reasoning ?? undefined });
+            const pending = follow(() => chatbotStore.executor(answer), { asked: conversation, role: message.role as MessageRole, reasoning: reasoning ?? undefined, call: answer });
             if(pending){
                 running = pending;
                 pending.then(() => {
@@ -206,9 +279,9 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
             break;
         case "done":{
             if(running){
-                running.then(() => channel.emit('ChatBotWidget#done'));
+                running.then(endRound);
             }else{
-                channel.emit('ChatBotWidget#done');
+                endRound();
             }
         }
             break;
@@ -255,6 +328,8 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             settings: markRaw(settings),
             models: markRaw(models),
             isModelLoaded: false,
+            // how many times in a turn the model is asked again with what a tool came to; 0 is never
+            maxToolRounds: 10,
             isLocal: settings.loadFlag(settings.key(SETTING_IS_LOCAL), true),
             modelOptions,
             oldModelOptions: null as ModelOptions | null,
@@ -305,55 +380,18 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         },
         async clearMessages(){
             conversation++;
+            dropTurn();
             this.chatHistory = [];
         },
         /** what the model may be given: the messages that are not the widget's own */
         __filterInfo(){
             return toRaw(this.chatHistory).filter((conv): conv is StoredMessage & { role: Role } => conv.role !== "info");
         },
-        async requestChat({chat_template = null, tools = null, documents = null}: AskOptions){
-            let filteredInfoChat = this.__filterInfo();
-            if(this.isLocal){
-                send({
-                    jobType: "chat",
-                    messages: toWire(filteredInfoChat),
-                    generation: structuredClone(toRaw(this.generationOptions)),
-                    chat_template,
-                    tools,
-                    documents
-                });
-            }else{
-                send({
-                    jobType: "rChat",
-                    messages: toWire(filteredInfoChat),
-                    remoteOptions: structuredClone(toRaw(this.remoteOptions)),
-                    chat_template,
-                    tools,
-                    documents
-                });
-            }
+        async requestChat(options: AskOptions){
+            startTurn(this.__filterInfo(), options, false);
         },
-        async requestStreamingChat({chat_template = null, tools = null, documents = null}: AskOptions){
-            let filteredInfoChat = this.__filterInfo();
-            if(this.isLocal){
-                send({
-                    jobType: "streaming",
-                    messages: toWire(filteredInfoChat),
-                    generation: structuredClone(toRaw(this.generationOptions)),
-                    chat_template,
-                    tools,
-                    documents
-                });
-            }else{
-                send({
-                    jobType: "rStreaming",
-                    messages: toWire(filteredInfoChat),
-                    remoteOptions: structuredClone(toRaw(this.remoteOptions)),
-                    chat_template,
-                    tools,
-                    documents
-                });
-            }
+        async requestStreamingChat(options: AskOptions){
+            startTurn(this.__filterInfo(), options, true);
         },
         async requestEmbeddings(type: EmbeddingKind, texts: string[]){
             if(this.isLocal){
@@ -372,29 +410,11 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             }
         },
         /** Asks again for the answer that came after the message with that id (it and what followed are dropped). */
-        async requestRegenerate(id: number, {chat_template = null, tools = null, documents = null}: AskOptions){
+        async requestRegenerate(id: number, options: AskOptions){
             // what the model gets has no info messages, what the user sees keeps them.
-            let filteredChat = this.__filterInfo().filter(conv => conv.id  < id);
+            const before = this.__filterInfo().filter(conv => conv.id  < id);
             this.chatHistory = toRaw(this.chatHistory).filter(conv => conv.id  < id);
-            if(this.isLocal){
-                send({
-                    jobType: "streaming",
-                    messages: toWire(filteredChat),
-                    generation: structuredClone(toRaw(this.generationOptions)),
-                    chat_template,
-                    tools,
-                    documents
-                });
-            }else{
-                send({
-                    jobType: "rStreaming",
-                    messages: toWire(filteredChat),
-                    remoteOptions: structuredClone(toRaw(this.remoteOptions)),
-                    chat_template,
-                    tools,
-                    documents
-                });
-            }
+            startTurn(before, options, true);
         },
         /**
          * @brief Asks the worker to load the model (or checks the remote server).

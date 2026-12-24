@@ -35,7 +35,7 @@ describe('ChatBotWidget: options, panels and config', () => {
         it('changing one saves all of them', async () => {
             const wrapper = await h.mountWidget({ options: { generateSpeech: false, useEmbeddings: false, threshold: 0.8 } });
             await checkbox(wrapper, 'generateSpeech').setValue(true);
-            expect(saved()).toEqual({ generateSpeech: true, useEmbeddings: false, threshold: 0.8, maxResults: '' });
+            expect(saved()).toEqual({ generateSpeech: true, useEmbeddings: false, threshold: 0.8, maxResults: '', maxToolRounds: 10 });
         });
 
         it('the next widget starts with what was saved', async () => {
@@ -155,6 +155,37 @@ describe('ChatBotWidget: options, panels and config', () => {
         it('is not saved: the next widget without it starts from what the user saved', async () => {
             await h.mountWidget({ props: config({ generateSpeech: true }) });
             expect(saved().generateSpeech).toBe(false);
+        });
+    });
+
+    describe('the most tool steps', () => {
+        it('is saved, is what the store goes by, and keeps a whole number from 0', async () => {
+            const wrapper = await h.mountWidget({ stubs: { NumberField: false } });
+            expect(h.chatStore.maxToolRounds).toBe(10);
+            for(const [typed, kept] of [['3', 3], ['0', 0], ['-1', 10], ['1.5', 10], ['', 10], ['4', 4]]) {
+                await wrapper.find('#maxToolRounds').setValue(typed);
+                expect(h.chatStore.maxToolRounds).toBe(kept);
+                expect(JSON.parse(localStorage.getItem('chatbotWidget#Options')).maxToolRounds).toBe(kept);
+            }
+        });
+
+        it('can be set by the config of the app', async () => {
+            await h.mountWidget({ props: { editable: false, config: { maxToolRounds: 0 } } });
+            expect(h.chatStore.maxToolRounds).toBe(0);
+        });
+
+        it('empties what streamed when the model is asked again', async () => {
+            const wrapper = await h.mountWidget();
+            await h.open(wrapper);
+            await h.type(wrapper, 'hello');
+            await h.send(wrapper);
+            h.chatStore.channel.emit('ChatBotWidget#stream', 'a tool call');
+            await nextTick();
+            expect(wrapper.text()).toContain('a tool call');
+            h.chatStore.channel.emit('ChatBotWidget#round');
+            await nextTick();
+            expect(wrapper.text()).not.toContain('a tool call');
+            expect(h.busy(wrapper)).toBe(true);
         });
     });
 });

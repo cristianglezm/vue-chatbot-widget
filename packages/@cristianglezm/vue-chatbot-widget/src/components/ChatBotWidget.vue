@@ -49,6 +49,11 @@
             v-model="data.options.useEmbeddings" class="option-box" input-id="useEmbeddings" label="Use Embeddings: "
             tooltip="if checked, only the tools and documents close to your message are given to the model. It uses a small model of its own." @change="onEmbeddingsChange"
           />
+          <NumberField
+            v-model="data.options.maxToolRounds" class="option-box" input-id="maxToolRounds" label="Max tool steps: "
+            tooltip="how many times the model can be given what a tool did, to call another or to answer. 0 is never."
+            :validate="asToolRounds" min="0" step="1" @change="onChange"
+          />
           <DetailsPanel summary="LLM Options">
             <SwitchPanel :mode="ChatBotStore.isLocal" :left="'Model Options'" :right="'Remote Options'" @on-change="togglePanelLLM">
               <template #left>
@@ -240,7 +245,7 @@
  *     :executor="customExecutor"
  * />
  */
-import { reactive, ref, computed, toRaw, onMounted, onBeforeUnmount, onUnmounted } from 'vue';
+import { reactive, ref, computed, toRaw, watch, onMounted, onBeforeUnmount, onUnmounted } from 'vue';
 import mitt from 'mitt';
 import { useChatBotStore } from '../stores/ChatBotStore';
 import { useKokoroStore } from '../stores/KokoroStore';
@@ -254,6 +259,7 @@ import { useVectorStore } from '../stores/vectorStore';
 import { useEmbeddingStore } from '../stores/EmbeddingStore';
 import { useRetrieval } from '../composables/useRetrieval';
 import EmbeddingOptions from './EmbeddingOptions.vue';
+import NumberField from './ui/NumberField.vue';
 import { useWidgetPlacement } from '../composables/useWidgetPlacement';
 import SwitchPanel from './SwitchPanel.vue';
 import ChatBotModelOptions from './ChatBotModelOptions.vue';
@@ -345,6 +351,7 @@ const data = reactive({
         useEmbeddings: true,
         threshold: 0.8,
         maxResults: '',
+        maxToolRounds: 10,
     }),
 });
 
@@ -376,6 +383,11 @@ const { isChatBotOnline, togglePanelLLM, togglePanelKokoro, loadChatBot, listenF
 const onChange = () => {
     ChatBotStore.settings.save(ChatBotStore.settings.widgetKey, toRaw(data.options));
 }
+watch(() => data.options.maxToolRounds, (rounds) => { ChatBotStore.maxToolRounds = rounds; });
+const asToolRounds = (value) => {
+    const number = Number(value);
+    return value !== '' && Number.isInteger(number) && number >= 0 ? number : 10;
+};
 // a model that is not used does not stay in memory
 const onEmbeddingsChange = () => {
     onChange();
@@ -437,6 +449,8 @@ onMounted(() => {
         await speakAnswer();
     });
     listen(ChatBotStore.channel, 'ChatBotWidget#stream', onStream);
+    // what streamed was a tool call: the next round writes from the start
+    listen(ChatBotStore.channel, 'ChatBotWidget#round', () => { chat.pendingMsg = ''; });
     ChatBotStore.executor = props.executor;
     if(!props.editable && props.config === null){
         throw Error("props.config is null, if props.editable is false, you need to provide a valid props.config");

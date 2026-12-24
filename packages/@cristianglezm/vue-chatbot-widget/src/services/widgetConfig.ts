@@ -3,12 +3,14 @@ export interface WidgetConfigOptions {
     generateSpeech: boolean;
     useEmbeddings: boolean;
     threshold: number;
+    maxToolRounds?: number;
 }
 
 export interface WidgetConfig {
     generateSpeech?: boolean;
     useEmbeddings?: boolean;
     threshold?: number;
+    maxToolRounds?: number;
     /** the options of the chat model, as the store has them: `{ isLocal, modelOptions: {...}, remoteOptions: {...} }` */
     llm?: Record<string, unknown>;
     /** the options of the voice, the same way */
@@ -40,7 +42,7 @@ export function applyConfig(config: Bag | null | undefined, store: Bag): void {
     }
 }
 
-/** What the config of a widget changes: its own three options, and what the chat and voice stores have. */
+/** What the config of a widget changes: its own options, and what the chat and voice stores have. */
 export function applyWidgetConfig(config: WidgetConfig, options: WidgetConfigOptions, llmStore: Bag, ttsStore: Bag): void {
     if(config.generateSpeech !== undefined){
         options.generateSpeech = config.generateSpeech;
@@ -50,6 +52,9 @@ export function applyWidgetConfig(config: WidgetConfig, options: WidgetConfigOpt
     }
     if(config.useEmbeddings !== undefined){
         options.useEmbeddings = config.useEmbeddings;
+    }
+    if(config.maxToolRounds !== undefined){
+        options.maxToolRounds = config.maxToolRounds;
     }
     applyConfig(config.llm, llmStore);
     applyConfig(config.tts, ttsStore);

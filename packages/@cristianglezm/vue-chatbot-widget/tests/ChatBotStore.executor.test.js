@@ -137,3 +137,131 @@ describe('an executor that takes time', () => {
         expect(shown()).toEqual([]);
     });
 });
+
+describe('an executor that has something to tell the model', () => {
+    let store, worker, done, rounds;
+    const tools = [{ name: 'select', description: 'd' }];
+
+    beforeEach(async () => {
+        localStorage.clear();
+        const m = await freshStores();
+        store = m.useChatBotStore();
+        worker = new FakeWorker();
+        store.registerWorker(() => worker);
+        store.wm.ensureWorker('chatbot');
+        done = vi.fn();
+        rounds = vi.fn();
+        store.channel.on('ChatBotWidget#done', done);
+        store.channel.on('ChatBotWidget#round', rounds);
+        store.isLocal = false;
+        await store.addMessage('user', 'breed them');
+    });
+
+    const reply = (text) => {
+        worker.reply({ jobType: 'response', response: text });
+        worker.reply({ jobType: 'done' });
+    };
+    const asked = () => worker.posted.filter((job) => /streaming|chat/i.test(job.jobType));
+    const messages = (job) => job.messages.map((m) => [m.role, m.content]);
+    const shown = () => store.chatHistory.map((m) => [m.role, m.content]);
+    const observe = (answers) => (call) => answers[call] ?? { textForUser: [call] };
+
+    it.each([
+        ['requestStreamingChat', 'rStreaming'], ['requestChat', 'rChat'], ['requestRegenerate', 'rStreaming'],
+    ])('%s: it is asked again with the call and what came of it, until it just answers', async (request, jobType) => {
+        store.executor = observe({ first: { observation: 'select: ok' }, second: { observation: 'breed: ok', infoForUser: ['bred'] } });
+        const options = { chat_template: 't', tools, documents: ['d'] };
+        if(request === 'requestRegenerate'){
+            await store[request](store.chatHistory[0].id + 1, options);
+        }else{
+            await store[request](options);
+        }
+
+        reply('first');
+        expect(done).not.toHaveBeenCalled();
+        expect(rounds).toHaveBeenCalledOnce();
+        expect(asked()).toHaveLength(2);
+        expect(asked()[1]).toMatchObject({ jobType, ...options });
+        expect(messages(asked()[1])).toEqual([['user', 'breed them'], ['assistant', 'first'], ['user', '<tool_response>\nselect: ok\n</tool_response>']]);
+
+        reply('second');
+        // only the last round is told: a small model repeats what it sees
+        expect(messages(asked()[2])).toEqual([['user', 'breed them'], ['assistant', 'second'], ['user', '<tool_response>\nbreed: ok\n</tool_response>']]);
+        reply('done, you have a child');
+
+        expect(asked()).toHaveLength(3);
+        expect(done).toHaveBeenCalledOnce();
+        expect(shown()).toEqual([['user', 'breed them'], ['info', 'bred'], ['assistant', 'done, you have a child']]);
+    });
+
+    it('waits for a promise before asking again', async () => {
+        const work = gate();
+        store.executor = (call) => (call === 'first' ? work.promise : {});
+        await store.requestStreamingChat({ tools });
+        reply('first');
+        await flush();
+        expect(asked()).toHaveLength(1);
+        work.open({ observation: 'ok' });
+        await flush();
+        expect(asked()).toHaveLength(2);
+        expect(done).not.toHaveBeenCalled();
+    });
+
+    it('stops when the model asks for something that it already did', async () => {
+        store.executor = (call) => ({ observation: `${call}: error` });
+        await store.requestStreamingChat({ tools });
+        reply('a');
+        reply('b');
+        reply('a');
+        expect(asked()).toHaveLength(3);
+        expect(done).toHaveBeenCalledOnce();
+        expect(shown().at(-1)).toEqual(['info', expect.stringContaining('same')]);
+    });
+
+    it.each([[10, 10], [2, 2], [0, 0]])('with a limit of %i asks again %i times', async (limit, again) => {
+        store.maxToolRounds = limit;
+        store.executor = (call) => ({ observation: `${call}: ok` });
+        await store.requestStreamingChat({ tools });
+        for(let i = 0; i <= again; i++){
+            reply(`call ${i}`);
+        }
+        expect(asked()).toHaveLength(again + 1);
+        expect(done).toHaveBeenCalledOnce();
+        expect(shown().filter(([role]) => role === 'info')).toEqual(limit ? [['info', `Stopped after ${limit} tool steps.`]] : []);
+
+        // the next message starts counting again
+        await store.requestStreamingChat({ tools });
+        reply('call 0');
+        expect(asked()).toHaveLength(again + (limit ? 3 : 2));
+    });
+
+    it('leaves it to the person when something has to be confirmed', async () => {
+        store.executor = () => ({ observation: 'waiting', commandsToConfirm: [{ title: 'delete?' }] });
+        await store.requestStreamingChat({ tools });
+        reply('delete');
+        expect(asked()).toHaveLength(1);
+        expect(done).toHaveBeenCalledOnce();
+    });
+
+    it.each([
+        ['cleared', () => store.clearMessages()],
+        ['answered with an error', () => worker.reply({ jobType: 'error', error: 'bad' })],
+    ])('asks no more once the chat is %s', async (_what, happen) => {
+        const work = gate();
+        store.executor = () => work.promise;
+        await store.requestStreamingChat({ tools });
+        reply('first');
+        await happen();
+        work.open({ observation: 'ok' });
+        await flush();
+        expect(asked()).toHaveLength(1);
+    });
+
+    it('does not take an observation from what is told later', async () => {
+        store.executor = () => ({ done: Promise.resolve({ observation: 'late' }) });
+        await store.requestStreamingChat({ tools });
+        reply('long');
+        await flush();
+        expect(asked()).toHaveLength(1);
+    });
+});
