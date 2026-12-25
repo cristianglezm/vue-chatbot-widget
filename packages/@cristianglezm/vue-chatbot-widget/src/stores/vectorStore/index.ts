@@ -1,24 +1,16 @@
-import { cosineSimilarity, type VectorEmbedding } from '../../services/similarity';
 import { defineStore } from "pinia";
 import { toRaw } from "vue";
 
 /** A tool as the model is told about it: a JSON schema with at least a description, which is what it is found by. */
 export interface VectorTool { description: string; [key: string]: unknown }
-/** An entry of the store and the embedding of its key. */
-export interface EmbeddingEntry { key: string; embeddings: VectorEmbedding }
-
-export { cosineSimilarity };
-export type { VectorEmbedding };
 
 /**
- * @brief Pinia store to manage a collection of tools and documents embeddings.
+ * @brief Pinia store to hold the tools and documents of the app.
  */
 export const useVectorStore = defineStore('vectorStore', {
     state: () => ({
         documents: new Map<string, string>(),
-        tools: new Map<string, VectorTool>(),
-        tools_embeddings: new Map<string, VectorEmbedding>(),
-        documents_embeddings: new Map<string, VectorEmbedding>()
+        tools: new Map<string, VectorTool>()
     }),
     getters:{
         /**
@@ -35,16 +27,6 @@ export const useVectorStore = defineStore('vectorStore', {
          */
         getDocuments: (state): Array<{ title: string; content: string | undefined }> => {
             return Array.from(state.documents.keys()).map(title => ({ title: title, content: state.documents.get(title) }));
-        },
-        /**
-         * @brief Retrieves all embeddings as an array of objects (key, embeddings)
-         * @returns {Array<Object>} an array of { key, embeddings }
-         */
-        getDocumentsEmbeddings: (state) => (): EmbeddingEntry[] => {
-            return Array.from(state.documents_embeddings, ([title, embeddings]) => ({ 
-                key: title,
-                embeddings: toRaw(embeddings)
-            }));
         },
         /**
          * @brief returns the size of documents
@@ -67,16 +49,6 @@ export const useVectorStore = defineStore('vectorStore', {
          */
         getTools: (state): VectorTool[] => {
             return Array.from(state.tools.values(), tool => toRaw(tool));
-        },
-        /**
-         * @brief Retrieves all embeddings as an array of objects (key, embeddings).
-         * @returns {Array<Object>} an array of { key, embeddings }
-         */
-        getToolsEmbeddings: (state) => (): EmbeddingEntry[] => {
-            return Array.from(state.tools_embeddings, ([key, embeddings]) => ({ 
-                key: key, 
-                embeddings: toRaw(embeddings)
-            }));
         },
         /**
          * @brief returns the size of tools
@@ -103,14 +75,6 @@ export const useVectorStore = defineStore('vectorStore', {
             this.documents.set(title, content);
         },
         /**
-         * @brief adds the embeddings to the store.
-         * @param {String} title 
-         * @param {Float32Array} embeddings 
-         */
-        addDocumentEmbeddings(title: string, embeddings: VectorEmbedding): void{
-            this.documents_embeddings.set(title, embeddings);
-        },
-        /**
          * @brief Checks if a document exists in the store by its title.
          * @param {string} title - The title of the document to check.
          * @returns {boolean} `true` if the document exists, otherwise `false`.
@@ -124,8 +88,6 @@ export const useVectorStore = defineStore('vectorStore', {
          */
         removeDocument(title: string): void{
             this.documents.delete(title);
-            // otherwise it would still be retrieved by similarity.
-            this.documents_embeddings.delete(title);
         },
         /**
          * @brief Retrieves all document titles (keys).
@@ -147,39 +109,12 @@ export const useVectorStore = defineStore('vectorStore', {
             }
         },
         /**
-         * @brief Retrieves the documents titles that are similar to embeddings
-         * @param {Float32Array} embeddings
-         * @param {Number} threshold - threshold (default 0.5)
-         * @returns {Array<String>} the document titles that are similar.
-         */
-        retrieveDocuments(embeddings: VectorEmbedding, threshold: number = 0.5): string[]{
-            let documentsEmbedds = this.getDocumentsEmbeddings();
-            let documentsTitles = new Array();
-            if(documentsEmbedds){
-                for(const de of documentsEmbedds){
-                    let similarityCoeff = cosineSimilarity(embeddings, de.embeddings);
-                    if(similarityCoeff >= threshold){
-                        documentsTitles.push(toRaw(de.key));
-                    }
-                }
-            }
-            return documentsTitles;
-        },
-        /**
          * @brief adds a new tool to the store.
          * @param {String} key - the key of the tool 
          * @param {Object} tool - the Json Schema for tool
          */
         addTool(key: string, tool: VectorTool): void{
             this.tools.set(key, tool);
-        },
-        /**
-         * @brief adds the embeddings to the store.
-         * @param {String} key 
-         * @param {Float32Array} embeddings 
-         */
-        addToolEmbeddings(key: string, embeddings: VectorEmbedding): void{
-            this.tools_embeddings.set(key, embeddings);
         },
         /**
          * @brief Checks if a tool exists in the store by its description.
@@ -195,8 +130,6 @@ export const useVectorStore = defineStore('vectorStore', {
          */
         removeTool(key: string): void{
             this.tools.delete(key);
-            // otherwise it would still be retrieved by similarity, as an undefined.
-            this.tools_embeddings.delete(key);
         },
         /**
          * @brief Retrieves all tools names (keys).
@@ -215,24 +148,5 @@ export const useVectorStore = defineStore('vectorStore', {
                 this.tools.set(getKey(t), toRaw(t));
             }
         },
-        /**
-         * @brief Retrieves the tools that are similar to embeddings
-         * @param {Float32Array} embeddings 
-         * @param {Number} threshold - threshold (default 0.5)
-         * @returns {Array<Object>} the tools that are similar.
-         */
-        retrieveTools(embeddings: VectorEmbedding, threshold: number = 0.5): VectorTool[]{
-            let toolsEmbedds = this.getToolsEmbeddings();
-            let tools = new Array();
-            if(toolsEmbedds){
-                for(const te of toolsEmbedds){
-                    let similarityCoeff = cosineSimilarity(embeddings, te.embeddings);
-                    if(similarityCoeff >= threshold){
-                        tools.push(toRaw(this.tools.get(te.key)));
-                    }
-                }
-            }
-            return tools;
-        }
     }
 });

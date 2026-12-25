@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { cosineSimilarity } from '../src/stores/vectorStore';
+import { cosineSimilarity } from '../src/services/similarity';
 
 describe('cosineSimilarity', () => {
     it.each([

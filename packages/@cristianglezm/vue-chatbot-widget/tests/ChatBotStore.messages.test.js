@@ -163,15 +163,6 @@ describe('ChatBotStore: what is sent to the worker', () => {
         expect(store.getChatHistory[0].content).toBe('hello');
     });
 
-    it('embeddings: local and remote', async () => {
-        const { store, worker } = await setup();
-        await store.requestEmbeddings('user', ['a']);
-        store.isLocal = false;
-        await store.requestEmbeddings('tool', ['b']);
-        expect(worker.posted[0]).toEqual({ jobType: 'embeddings', type: 'user', texts: ['a'] });
-        expect(worker.posted[1]).toMatchObject({ jobType: 'rEmbeddings', type: 'tool', texts: ['b'], remoteOptions: expect.any(Object) });
-    });
-
     it('reset: only local models have something to reset', async () => {
         const { store, worker } = await setup();
         store.isModelLoaded = true;

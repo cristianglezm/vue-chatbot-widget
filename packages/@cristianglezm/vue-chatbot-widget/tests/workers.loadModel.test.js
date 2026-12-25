@@ -9,7 +9,7 @@ const workers = {
     chatbot: {
         file: '../src/workers/chatbot.worker.ts',
         mock: ['../src/stores/ChatBotStore/ChatBot', 'ChatBot'],
-        extra: { getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn(), interrupt: vi.fn() },
+        extra: { chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn(), interrupt: vi.fn() },
     },
     kokoro: {
         file: '../src/workers/kokoro.worker.ts',
@@ -67,7 +67,7 @@ describe('chatbot worker: a load that the wasm runtime aborts', () => {
     const load = async (error) => {
         vi.resetModules();
         const loader = { modelOptions: { ...OPTIONS }, reset: vi.fn(), setModelOptions: vi.fn(), getInstance: vi.fn(async () => { throw error; }) };
-        vi.doMock('../src/stores/ChatBotStore/ChatBot', () => ({ ChatBot: loader, getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() }));
+        vi.doMock('../src/stores/ChatBotStore/ChatBot', () => ({ ChatBot: loader, chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() }));
         await import('../src/workers/chatbot.worker.ts');
         await self.onmessage({ data: { jobType: 'loadModel', modelOptions: OPTIONS } });
     };

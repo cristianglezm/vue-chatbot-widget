@@ -57,7 +57,7 @@ const exportedNames = (source) => {
 
 // what the widget imports from each package
 const used = {
-    '@huggingface/transformers': ['pipeline', 'env', 'TextStreamer', 'InterruptableStoppingCriteria', 'mean_pooling'],
+    '@huggingface/transformers': ['pipeline', 'env', 'TextStreamer', 'InterruptableStoppingCriteria'],
     'kokoro-js': ['KokoroTTS', 'TextSplitterStream'],
     '@huggingface/jinja': ['Template'],
 };

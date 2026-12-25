@@ -84,8 +84,6 @@ export class FakeChatBotWorker extends ScriptedWorker {
         rChat: (data) => this.answer(data, true, false),
         streaming: (data) => this.answer(data, false, true),
         rStreaming: (data) => this.answer(data, true, true),
-        embeddings: (data) => this.embeddings(data),
-        rEmbeddings: (data) => this.embeddings(data),
     };
     private async answer(data: any, remote: boolean, streaming: boolean){
         const messages: Message[] = data.messages;
@@ -102,15 +100,6 @@ export class FakeChatBotWorker extends ScriptedWorker {
             response: remote ? text : [{ generated_text: [...messages, { role: 'assistant', content: text }] }],
         });
         this.reply({ jobType: 'done' });
-    }
-    private embeddings(data: any){
-        for(const text of data.texts as string[]){
-            // deterministic: the same text always gets the same vector, similar texts get similar ones
-            const vector = new Array(8).fill(0);
-            for(let i = 0; i < text.length; i++) vector[i % 8] += text.charCodeAt(i);
-            const norm = Math.hypot(...vector) || 1;
-            this.reply({ jobType: 'embeddings', type: data.type, text, embeddings: vector.map((v) => v / norm) });
-        }
     }
 }
 

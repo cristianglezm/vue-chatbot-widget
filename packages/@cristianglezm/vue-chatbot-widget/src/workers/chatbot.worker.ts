@@ -1,5 +1,3 @@
-import { getREmbeddings } from '../stores/ChatBotStore/ChatBot';
-import { getEmbeddings } from '../stores/ChatBotStore/ChatBot';
 import { chat } from '../stores/ChatBotStore/ChatBot';
 import { rChat } from '../stores/ChatBotStore/ChatBot';
 import { ChatBot } from '../stores/ChatBotStore/ChatBot';
@@ -30,8 +28,6 @@ import type { ChatJob, ChatEvent, LocalChatResult, ModelOptions } from '../proto
  *   - `"rStreaming"`: Handle server(llamacpp server, OpenAI, ...) streaming chat requests, process the response and sends the tokens.
  *   - `"chat"`: Handle a non-streaming chat request and send the response back.
  *   - `"rChat"`: Handle server(llamacpp server, OpenAI, ...) non-streaming chat request and send the response back.
- *   - '"embeddings"': Handle a embeddings request and sends the embeddings back.
- *   - '"rEmbeddings"': Handle server(llamacpp server, OpenAI, ...) embeddings request and sends the embeddings back.
  * 
  * @param {Object} e.data.modelOptions - Configuration options for the model (only for the `"loadModel"` job type).
  *   @property {String} host - The host for the model (e.g., `"huggingface"` or `"localhost"`).
@@ -263,33 +259,6 @@ const _chat = async (job: Job<'chat'>) => {
       jobType:"done"
     });
 };
-const _getEmbeddings = async (job: Job<'embeddings'>) => {
-    const type = job.type;
-    const texts = job.texts;
-    for(const text of texts){
-        let response = await getEmbeddings(text);
-        post({
-            jobType: "embeddings",
-            type: type,
-            text: text,
-            embeddings: response
-        });
-    }
-};
-const _getREmbeddings = async (job: Job<'rEmbeddings'>) => {
-    const type = job.type;
-    const texts = job.texts;
-    const remoteOptions = job.remoteOptions;
-    for(const text of texts){
-        let response = await getREmbeddings(text, remoteOptions);
-        post({
-            jobType: "embeddings",
-            type: type,
-            text: text,
-            embeddings: response
-        });
-    }
-};
 (self as unknown as { onmessage: (e: MessageEvent<ChatJob>) => unknown }).onmessage = async (e) => {
     const job = e.data;
     switch(job.jobType){
@@ -352,25 +321,6 @@ const _getREmbeddings = async (job: Job<'rEmbeddings'>) => {
             await _chat(job);
           }catch(err){
             post(errorEvent(err, ChatBot.modelOptions));
-          }
-        }
-            break;
-        case "embeddings":{
-          try{
-            await _getEmbeddings(job);
-          }catch(err){
-            post(errorEvent(err, ChatBot.modelOptions));
-          }
-        }
-            break;
-        case "rEmbeddings":{
-          try{
-            await _getREmbeddings(job);
-          }catch(e){
-            post({
-              jobType: "error",
-              error: e
-            });
           }
         }
             break;

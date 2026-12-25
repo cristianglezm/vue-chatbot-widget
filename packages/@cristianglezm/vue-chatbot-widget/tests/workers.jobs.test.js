@@ -47,8 +47,6 @@ describe('the chatbot worker: its jobs', () => {
         interrupt: vi.fn(),
         streamingChat: vi.fn(async (_m, callback) => { callback('a'); callback('b'); return [{ generated_text: 'ab' }]; }),
         rStreamingChat: vi.fn(async (_m, callback) => { callback('x'); callback('y'); return 'xy'; }),
-        getEmbeddings: vi.fn(async (text) => [text.length]),
-        getREmbeddings: vi.fn(async (text) => [text.length, 0]),
     });
     const extra = { tools: [{ name: 't' }], documents: ['d'], chat_template: 'tpl' };
 
@@ -97,25 +95,6 @@ describe('the chatbot worker: its jobs', () => {
         ]);
     });
 
-    it('embeddings: one message per text, in order, with the type that was asked', async () => {
-        await w.run({ jobType: 'embeddings', type: 'tool', texts: ['a', 'bb'] });
-        expect(w.posted).toEqual([
-            { jobType: 'embeddings', type: 'tool', text: 'a', embeddings: [1] },
-            { jobType: 'embeddings', type: 'tool', text: 'bb', embeddings: [2] },
-        ]);
-    });
-
-    it('rEmbeddings: the same against a server', async () => {
-        await w.run({ jobType: 'rEmbeddings', type: 'user', texts: ['abc'], remoteOptions });
-        expect(w.fns().getREmbeddings).toHaveBeenCalledWith('abc', remoteOptions);
-        expect(w.posted).toEqual([{ jobType: 'embeddings', type: 'user', text: 'abc', embeddings: [3, 0] }]);
-    });
-
-    it('an empty list of texts is no message', async () => {
-        await w.run({ jobType: 'embeddings', type: 'document', texts: [] });
-        expect(w.posted).toEqual([]);
-    });
-
     it('reset resets the model', async () => {
         await w.run({ jobType: 'reset' });
         expect(w.loader.reset).toHaveBeenCalledOnce();
@@ -131,8 +110,6 @@ describe('the chatbot worker: its jobs', () => {
         ['rChat', { messages, remoteOptions }, 'rChat'],
         ['streaming', { messages }, 'streamingChat'],
         ['rStreaming', { messages, remoteOptions }, 'rStreamingChat'],
-        ['embeddings', { type: 't', texts: ['a'] }, 'getEmbeddings'],
-        ['rEmbeddings', { type: 't', texts: ['a'], remoteOptions }, 'getREmbeddings'],
     ])('%s: a failure is reported as an error, and nothing else', async (jobType, data, fn) => {
         w.fns()[fn].mockRejectedValue(boom);
         await w.run({ jobType, ...data });
@@ -270,14 +247,12 @@ describe('a wasm runtime that aborts', () => {
         const failing = (error) => ({
             chat: vi.fn(async () => { throw error; }),
             streamingChat: vi.fn(async () => { throw error; }),
-            getEmbeddings: vi.fn(async () => { throw error; }),
         });
         afterEach(() => w.unmock());
 
         it.each([
             ['chat', { jobType: 'chat', messages }],
             ['streaming', { jobType: 'streaming', messages }],
-            ['embeddings', { jobType: 'embeddings', texts: ['a'] }],
         ])('%s: is said, with what was loaded', async (_name, job) => {
             w.record();
             await w.setup(failing(aborted));
@@ -290,7 +265,6 @@ describe('a wasm runtime that aborts', () => {
         it.each([
             ['chat', { jobType: 'chat', messages }],
             ['streaming', { jobType: 'streaming', messages }],
-            ['embeddings', { jobType: 'embeddings', texts: ['a'] }],
         ])('%s: any other failure is as it was, with no flag', async (_name, job) => {
             w.record();
             await w.setup(failing(boom));

@@ -21,7 +21,6 @@ const fakeServer = () => {
     const client = {
         chat: vi.fn(async () => ({ choices: [{ message: { content: 'from server' } }] })),
         chatStream: vi.fn(async function* () { yield { choices: [{ delta: { content: 'a' } }] }; }),
-        embeddings: vi.fn(async () => [{ index: 1, embedding: [[1, 2], [3, 4]] }] as unknown),
     } satisfies RemoteClient;
     const remoteClient = vi.fn(() => client);
     return { client, remoteClient };
@@ -32,17 +31,15 @@ const make = (over: { model?: LocalChatModel; remote?: ReturnType<typeof fakeSer
     const server = over.remote ?? fakeServer();
     const getInstance = vi.fn(async () => local.model);
     const streamers: Array<{ tokenizer: unknown; options: { skip_prompt: boolean; callback_function: (t: string) => void } }> = [];
-    const meanPooling = vi.fn(() => ({ data: new Float32Array([0.5, 0.25]) }));
     const service = new LLMService({
         model: { getInstance },
         library: {
             TextStreamer: class { constructor(tokenizer: unknown, options: never) { streamers.push({ tokenizer, options }); } } as never,
             InterruptableStoppingCriteria: class { interrupted = false; interrupt(){ this.interrupted = true; } },
-            meanPooling,
         },
         remoteClient: server.remoteClient,
     });
-    return { service, getInstance, streamers, meanPooling, ...server, ...('tokenizer' in local ? { tokenizer: local.tokenizer } : {}), model: local.model };
+    return { service, getInstance, streamers, ...server, ...('tokenizer' in local ? { tokenizer: local.tokenizer } : {}), model: local.model };
 };
 
 describe('LLMService: the model in the browser', () => {
@@ -50,7 +47,6 @@ describe('LLMService: the model in the browser', () => {
         const { service, getInstance } = make();
         expect(getInstance).not.toHaveBeenCalled();
         await service.rChat(messages, {});
-        await service.rEmbeddings('t', {});
         expect(getInstance).not.toHaveBeenCalled();
         await service.chat(messages, {});
         expect(getInstance).toHaveBeenCalledOnce();
@@ -118,31 +114,6 @@ describe('LLMService: the model in the browser', () => {
         expect(streamers).toHaveLength(0);
         expect((model as unknown as { mock: { calls: unknown[][] } }).mock.calls[0][1]).not.toHaveProperty('streamer');
     });
-
-    it('embeddings: the mean of the normalised last hidden states of the text, as a plain array', async () => {
-        const { service, model, meanPooling } = make();
-        expect(await service.embeddings('some text')).toEqual([0.5, 0.25]);
-        expect((model as LocalChatModel).tokenizer).toHaveBeenCalledWith('some text', { padding: true, truncation: true });
-        expect((model as LocalChatModel).model).toHaveBeenCalledWith({ attention_mask: 'mask' }, { output_hidden_states: true });
-        expect(meanPooling).toHaveBeenCalledWith('normalized', 'mask');
-    });
-
-    // which output is used, when the model gives more than one: the hidden states, then the logits, then the token embeddings
-    it.each([
-        ['the hidden states over the others', ['last_hidden_states', 'logits', 'token_embeddings'], 'last_hidden_states'],
-        ['the logits when there are no hidden states', ['logits', 'token_embeddings'], 'logits'],
-        ['the logits alone', ['logits'], 'logits'],
-        ['the token embeddings when there are neither', ['token_embeddings'], 'token_embeddings'],
-    ])('embeddings take %s', async (_n, given, used) => {
-        const fake = fakeModel();
-        const normalizers = Object.fromEntries(given.map((k) => [k, vi.fn(() => k)]));
-        fake.model.model = vi.fn(async () => Object.fromEntries(given.map((k) => [k, { normalize: normalizers[k] }]))) as never;
-        const { service, meanPooling } = make({ model: fake.model });
-        await service.embeddings('t');
-        expect(normalizers[used]).toHaveBeenCalledWith(2, -1);
-        expect(meanPooling).toHaveBeenCalledWith(used, 'mask');
-        given.filter((k) => k !== used).forEach((k) => expect(normalizers[k]).not.toHaveBeenCalled());
-    });
 });
 
 describe('LLMService: a server', () => {
@@ -183,36 +154,6 @@ describe('LLMService: a server', () => {
         const callback = vi.fn();
         expect(await service.rStreamingChat(messages, callback, {})).toBe('Hello');
         expect(callback.mock.calls).toEqual([['He'], ['llo']]);
-    });
-
-    it('rEmbeddings asks the server of the url, and takes the embedding that the response says (the shape of llama.cpp)', async () => {
-        const { service, remoteClient, client } = make();
-        expect(await service.rEmbeddings('text', { url: 'http://srv', api_key: 'k', model: 'm' })).toEqual([3, 4]);
-        expect(remoteClient).toHaveBeenCalledWith('k', 'http://srv');
-        expect(client.embeddings).toHaveBeenCalledWith({ model: 'm', content: 'text' });
-    });
-
-    it.each([
-        ['the shape of OpenAI', { object: 'list', data: [{ object: 'embedding', index: 0, embedding: [0.1, 0.2, 0.3] }] }, [0.1, 0.2, 0.3]],
-        ['the shape of llama.cpp with a vector for each index', [{ index: 1, embedding: [[1, 2], [3, 4]] }], [3, 4]],
-        ['the shape of llama.cpp with no index: the first', [{ embedding: [[5, 6]] }], [5, 6]],
-        ['the shape of llama.cpp with a flat vector', [{ index: 0, embedding: [7, 8] }], [7, 8]],
-    ])('rEmbeddings reads %s', async (_n, response, expected) => {
-        const server = fakeServer();
-        server.client.embeddings = vi.fn(async () => response as unknown);
-        const { service } = make({ remote: server });
-        expect(await service.rEmbeddings('t', {})).toEqual(expected);
-    });
-
-    it.each([
-        ['nothing', null], ['an empty list', []], ['an empty data', { data: [] }], ['text', 'nope'],
-        ['a vector of text', { data: [{ embedding: ['a'] }] }], ['an index that is not there', [{ index: 5, embedding: [[1]] }]],
-        ['an empty vector', { data: [{ embedding: [] }] }],
-    ])('rEmbeddings says it when the server answers %s: no vector is made up', async (_n, response) => {
-        const server = fakeServer();
-        server.client.embeddings = vi.fn(async () => response as unknown);
-        const { service } = make({ remote: server });
-        await expect(service.rEmbeddings('t', {})).rejects.toThrow('a shape that is not known');
     });
 
     it('rChat gives an empty text for a reply that has no text at all, not "null"', async () => {

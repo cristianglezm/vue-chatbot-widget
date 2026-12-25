@@ -4,7 +4,7 @@ import { modelsFor } from '../../services/modelCatalog';
 import { defaultChatModelOptions, defaultLocalGenerationOptions, defaultRemoteChatOptions } from '../../protocol/defaults';
 import mitt from 'mitt';
 import type {
-    ChatEvent, ChatJob, ChatRequest, EmbeddingKind, LocalChatResult, ModelOptions, RemoteChatOptions, Role, WireMessage,
+    ChatEvent, ChatJob, ChatRequest, LocalChatResult, ModelOptions, RemoteChatOptions, Role, WireMessage,
 } from '../../protocol';
 import type { GenerationOptions } from '../../protocol';
 import type { WorkerFactory } from '../../plugin';
@@ -19,13 +19,12 @@ export type AskOptions = Partial<Omit<ChatRequest, 'messages'>>;
 /** What the widget shows of who said a message: the model, the person, the widget itself (`info`: it is never sent to the model). */
 export type MessageRole = Role | 'info';
 
-/** A message of the chat. `embeddings` are those of the message, when they were computed. */
+/** A message of the chat. */
 export interface StoredMessage {
     id: number;
     role: MessageRole;
     content: string;
     reasoning?: { text: string; status: string };
-    embeddings?: number[];
 }
 
 /** Something that the person is asked before it is done. What `onConfirm` returns, if it is a result, is told to the person. */
@@ -257,35 +256,6 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
             channel.emit('ChatBotWidget#stream', data.response);
         }
             break;
-        case "embeddings":{
-            const type: EmbeddingKind = data.type;
-            const embeddings = data.embeddings;
-            const text = data.text;
-            switch(type){
-                case "user":{
-                    channel.emit('ChatBotWidget#userEmbeddings', {
-                        text: text,
-                        embeddings: embeddings
-                    });
-                }
-                    break;
-                case "document":{
-                    channel.emit('ChatBotWidget#documentEmbeddings', {
-                        text: text,
-                        embeddings: embeddings
-                    });
-                }
-                    break;
-                case "tool":{
-                    channel.emit('ChatBotWidget#toolEmbeddings', {
-                        text: text,
-                        embeddings: embeddings
-                    });
-                }
-                    break;
-            }
-        }
-            break;
         case "done":{
             if(running){
                 running.then(endRound);
@@ -298,7 +268,7 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
 });
 
 // What the model gets of a message is its role and its text. The widget keeps more on a message (its id, `hover` that the
-// template writes, the embeddings of the text), and none of it is for the model: it spends the context and a template can print it.
+// template writes, what it thought), and none of it is for the model: it spends the context and a template can print it.
 // It is a copy, so what the worker does with it does not touch the history.
 const toWire = (messages: Array<StoredMessage & { role: Role }>): WireMessage[] => messages.map(({ role, content }) => ({ role, content }));
 // what each setting is called, under the prefix of the app (FlowerEvolver unless it says otherwise)
@@ -413,22 +383,6 @@ export const useChatBotStore = defineStore('ChatBotStore', {
         },
         async requestStreamingChat(options: AskOptions){
             startTurn(this.__filterInfo(), options, true);
-        },
-        async requestEmbeddings(type: EmbeddingKind, texts: string[]){
-            if(this.isLocal){
-                send({
-                    jobType: "embeddings",
-                    type: type,
-                    texts: texts
-                });
-            }else{
-                send({
-                    jobType: "rEmbeddings",
-                    type: type,
-                    texts: texts,
-                    remoteOptions: structuredClone(toRaw(this.remoteOptions)),
-                });
-            }
         },
         /** Asks again for the answer that came after the message with that id (it and what followed are dropped). */
         async requestRegenerate(id: number, options: AskOptions){

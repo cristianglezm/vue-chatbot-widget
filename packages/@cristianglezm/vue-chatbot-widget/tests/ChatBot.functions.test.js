@@ -33,7 +33,7 @@ const tools = [{ name: 'weather', description: 'get the weather' }];
 const documents = ['doc a', 'doc b'];
 const messages = [{ role: 'user', content: 'hi' }];
 
-describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
+describe('ChatBot.js: chat, streaming and remote', () => {
     let model;
     // the pipeline transformers.js returns: a function that has a tokenizer and a model
     const makePipeline = (output) => {
@@ -49,7 +49,7 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
 
     beforeEach(() => {
         Object.assign(hf, { ctor: [], endpoints: [], streamers: [] });
-        hf.client = { chat: vi.fn(), chatStream: vi.fn(), embeddings: vi.fn() };
+        hf.client = { chat: vi.fn(), chatStream: vi.fn() };
         pipeline.mockReset();
         mean_pooling.mockReset();
         ChatBot.instance = null;
@@ -228,63 +228,6 @@ describe('ChatBot.js: chat, streaming, remote and embeddings', () => {
             chunks(content('x'));
             await fns.rStreamingChat(messages, vi.fn(), {}, { tools, chat_template: TEMPLATE });
             expect(hf.client.chatStream.mock.calls[0][0].messages.map((m) => m.role)).toEqual(['system', 'user']);
-        });
-    });
-
-    describe('embeddings', () => {
-        const embedder = (output) => {
-            const tensor = { normalize: vi.fn(() => 'normalized') };
-            model = makePipeline();
-            model.tokenizer.mockResolvedValue({ attention_mask: 'mask' });
-            model.model.mockResolvedValue(output(tensor));
-            mean_pooling.mockReturnValue({ data: Float32Array.from([1, 2]) });
-            pipeline.mockResolvedValue(model);
-            return tensor;
-        };
-
-        it('is the mean pooling of the normalized hidden states', async () => {
-            const tensor = embedder((t) => ({ last_hidden_states: t }));
-            expect(await fns.getEmbeddings('some text')).toEqual([1, 2]);
-            expect(model.tokenizer).toHaveBeenCalledWith('some text', { padding: true, truncation: true });
-            expect(model.model).toHaveBeenCalledWith({ attention_mask: 'mask' }, { output_hidden_states: true });
-            expect(tensor.normalize).toHaveBeenCalledWith(2, -1);
-            expect(mean_pooling).toHaveBeenCalledWith('normalized', 'mask');
-        });
-
-        it.each(['logits', 'token_embeddings'])('uses %s when the model has no hidden states', async (field) => {
-            const tensor = embedder((t) => ({ [field]: t }));
-            await fns.getEmbeddings('some text');
-            expect(tensor.normalize).toHaveBeenCalled();
-        });
-
-        it('remote: asks <url>', async () => {
-            hf.client.embeddings.mockResolvedValue([{ index: 0, embedding: [[0.1, 0.2]] }]);
-            expect(await fns.getREmbeddings('some text', { url: 'http://srv', api_key: 'k', model: 'm' })).toEqual([0.1, 0.2]);
-            expect(hf.ctor).toEqual(['k']);
-            expect(hf.endpoints).toEqual(['http://srv']);
-            expect(hf.client.embeddings).toHaveBeenCalledWith({ model: 'm', content: 'some text' });
-        });
-
-        it('remote: without options it asks localhost, with the key and the model of a new store', async () => {
-            hf.client.embeddings.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
-            await fns.getREmbeddings('some text');
-            expect(hf.endpoints).toEqual(['http://localhost:8080']);
-            expect(hf.ctor).toEqual(['sk-no-key-required']);
-            expect(hf.client.embeddings).toHaveBeenCalledWith({ model: 'HuggingFaceTB/SmolLM2-135M-Instruct', content: 'some text' });
-        });
-
-        it('remote: completes the options it is given with the same defaults', async () => {
-            hf.client.embeddings.mockResolvedValue([{ index: 0, embedding: [[1]] }]);
-            await fns.getREmbeddings('some text', { url: 'http://srv' });
-            expect(hf.endpoints).toEqual(['http://srv']);
-            expect(hf.ctor).toEqual(['sk-no-key-required']);
-        });
-
-        // the shape of llama.cpp (`[{ index, embedding: [[...]] }]`, asked with `content`) was the only one that was read, and the one of
-        // OpenAI (`{ data: [{ embedding: [...] }] }`) threw: a server that answers it works now
-        it('remote: reads the OpenAI shape of /v1/embeddings as well', async () => {
-            hf.client.embeddings.mockResolvedValue({ object: 'list', data: [{ object: 'embedding', index: 0, embedding: [0.25, 0.5] }] });
-            expect(await fns.getREmbeddings('some text', { url: 'http://srv' })).toEqual([0.25, 0.5]);
         });
     });
 });

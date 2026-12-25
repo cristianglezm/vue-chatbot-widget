@@ -33,7 +33,7 @@ describe('workers announce "the model is ready" (updateBtnTitle)', () => {
         worker: '../src/workers/chatbot.worker.ts',
         loaderPath: '../src/stores/ChatBotStore/ChatBot',
         name: 'ChatBot',
-        extra: { getREmbeddings: vi.fn(), getEmbeddings: vi.fn(), chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() },
+        extra: { chat: vi.fn(), rChat: vi.fn(), rStreamingChat: vi.fn(), streamingChat: vi.fn() },
         getInstance,
     });
 

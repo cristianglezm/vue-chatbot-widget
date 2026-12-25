@@ -82,8 +82,6 @@ describe('the chat worker speaks the protocol', () => {
         { jobType: 'streaming', ...request, generation },
         { jobType: 'rChat', ...request, remoteOptions: remoteChat },
         { jobType: 'rStreaming', ...request, remoteOptions: remoteChat },
-        { jobType: 'embeddings', type: 'tool', texts: ['a'] },
-        { jobType: 'rEmbeddings', type: 'user', texts: ['bb'], remoteOptions: remoteChat },
     ];
     const answer: ChatEvent = { jobType: 'response', response: [{ generated_text: [{ role: 'assistant', content: 'chat' }] }] };
     const functions = () => ({
@@ -92,8 +90,6 @@ describe('the chat worker speaks the protocol', () => {
         interrupt: vi.fn(),
         streamingChat: vi.fn(async (_m: unknown, callback: (t: string) => void) => { callback('a'); return answer.jobType === 'response' ? answer.response : null; }),
         rStreamingChat: vi.fn(async (_m: unknown, callback: (t: string) => void) => { callback('x'); return 'xy'; }),
-        getEmbeddings: vi.fn(async (text: string) => [text.length]),
-        getREmbeddings: vi.fn(async (text: string) => [text.length, 0]),
     });
     afterEach(() => w.unmock());
 
@@ -147,16 +143,6 @@ describe('the chat worker speaks the protocol', () => {
             { jobType: 'updateProgressBar', eventName: modal, event: { status: 'finish' } },
         ];
         expect(w.posted).toEqual(loaded);
-    });
-
-    it('says an embedding at a time, with the kind that was asked', async () => {
-        await w.setup(functions(), loaderOf(chatModel));
-        await w.run({ jobType: 'embeddings', type: 'document', texts: ['a', 'bb'] } satisfies ChatJob);
-        const embedded: ChatEvent[] = [
-            { jobType: 'embeddings', type: 'document', text: 'a', embeddings: [1] },
-            { jobType: 'embeddings', type: 'document', text: 'bb', embeddings: [2] },
-        ];
-        expect(w.posted).toEqual(embedded);
     });
 });
 

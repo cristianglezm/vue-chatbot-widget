@@ -14,48 +14,23 @@ type Config = Record<string, unknown>;
 export interface LocalChatModel {
     (input: unknown, config: Config): Promise<Array<{ generated_text: unknown }>>;
     tokenizer: {
-        (text: string, options: Config): Promise<{ attention_mask: unknown }>;
         apply_chat_template(messages: PromptMessage[], options: Config): Promise<string>;
     };
     model: {
-        (inputs: unknown, options: Config): Promise<{ last_hidden_states?: Normalizable; logits?: Normalizable; token_embeddings?: Normalizable }>;
         /** what generating runs for each token */
         forward?: (...inputs: unknown[]) => Promise<unknown>;
     };
 }
-interface Normalizable { normalize(p: number, dim: number): unknown }
 
-/** The server of the options: the part of the client that chat and embeddings use. */
-export type RemoteClient = Pick<ServerClient, 'chat' | 'chatStream' | 'embeddings'>;
+/** The server of the options: the part of the client that the chat uses. */
+export type RemoteClient = Pick<ServerClient, 'chat' | 'chatStream'>;
 
-const isVector = (value: unknown): value is number[] => Array.isArray(value) && value.length > 0 && value.every((n) => typeof n === 'number');
-
-/**
- * The vector in what a server answers to embeddings: the shape of OpenAI (`{ data: [{ embedding: [...] }] }`), or the one of llama.cpp when
- * it is asked with `content` (`[{ index, embedding: [[...]] }]`, which is the one that the widget has always been written against).
- */
-const vectorOf = (response: unknown): number[] => {
-    if(Array.isArray(response)){
-        const { index = 0, embedding } = (response[0] ?? {}) as { index?: number; embedding?: unknown };
-        const vector = isVector(embedding) ? embedding : (Array.isArray(embedding) ? embedding[index] : undefined);
-        if(isVector(vector)){
-            return vector;
-        }
-    }else{
-        const embedding = (response as { data?: Array<{ embedding?: unknown }> } | null)?.data?.[0]?.embedding;
-        if(isVector(embedding)){
-            return embedding;
-        }
-    }
-    throw new Error('The server answered embeddings in a shape that is not known.');
-};
 
 /** What generation takes from transformers.js: given, not imported, so that this service touches no library. */
 export interface LLMLibrary {
     TextStreamer: new (tokenizer: unknown, options: { skip_prompt: boolean; callback_function: (text: string) => void }) => unknown;
     /** a criterion that ends generating when it is told to */
     InterruptableStoppingCriteria: new () => { interrupt(): void };
-    meanPooling: (embedding: unknown, attentionMask: unknown) => { data: ArrayLike<number> };
 }
 
 export interface LLMServiceDeps {
@@ -106,7 +81,7 @@ const pauseBetweenTokens = ({ model }: LocalChatModel) => {
 const isAbort = (error: unknown) => (error as { name?: string } | null)?.name === 'AbortError';
 
 /**
- * Chat and embeddings, from the model in the browser and from a server. The model, the pieces of the library and the client of the
+ * The chat, from the model in the browser and from a server. The model, the pieces of the library and the client of the
  * server are given, so a service can be built with fakes, and the loader of the model is the one place that imports transformers.js.
  */
 export class LLMService {
@@ -239,21 +214,5 @@ export class LLMService {
             }
             return out;
         }, () => out);
-    }
-
-    /** The embedding of a text from the model in the browser (the mean of its last hidden states). */
-    async embeddings(text: string): Promise<number[]> {
-        const model = await this.#deps.model.getInstance();
-        const inputs = await model.tokenizer(text, { padding: true, truncation: true });
-        const output = await model.model(inputs, { output_hidden_states: true });
-        const embedding = output.last_hidden_states ?? output.logits ?? output.token_embeddings;
-        const sentence = this.#deps.library.meanPooling((embedding as Normalizable).normalize(2, -1), inputs.attention_mask);
-        return Array.from(sentence.data);
-    }
-
-    /** The embedding of a text from a server (`/v1/embeddings` of the url of the options). */
-    async rEmbeddings(text: string, remoteOptions: Partial<RemoteChatOptions> | undefined): Promise<number[]> {
-        const { url, api_key, model } = { ...defaultRemoteChatOptions(), ...remoteOptions };
-        return vectorOf(await this.#deps.remoteClient(api_key, url).embeddings({ model, content: text }));
     }
 }

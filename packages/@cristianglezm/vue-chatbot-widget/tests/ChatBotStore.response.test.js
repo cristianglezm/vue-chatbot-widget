@@ -13,8 +13,7 @@ const setup = async () => {
     store.wm.ensureWorker('chatbot'); // spawn it so it can talk
     const events = [];
     const listen = (name) => store.channel.on(name, (payload) => events.push([name, payload]));
-    ['ChatBotWidget#ConfirmModal', 'ChatBotWidget#stream', 'ChatBotWidget#done', 'ChatBotWidget#ToEmitter',
-        'ChatBotWidget#userEmbeddings', 'ChatBotWidget#documentEmbeddings', 'ChatBotWidget#toolEmbeddings'].forEach(listen);
+    ['ChatBotWidget#ConfirmModal', 'ChatBotWidget#stream', 'ChatBotWidget#done', 'ChatBotWidget#ToEmitter'].forEach(listen);
     const emitted = (name) => events.filter(([n]) => n === name).map(([, p]) => p);
     return { store, worker, m, emitted };
 };
@@ -119,16 +118,6 @@ describe('ChatBotStore: the rest of the worker messages', () => {
         const { worker, emitted } = await setup();
         worker.reply({ jobType: 'done' });
         expect(emitted('ChatBotWidget#done')).toHaveLength(1);
-    });
-
-    it.each([
-        ['user', 'ChatBotWidget#userEmbeddings'],
-        ['document', 'ChatBotWidget#documentEmbeddings'],
-        ['tool', 'ChatBotWidget#toolEmbeddings'],
-    ])('embeddings of a %s go to %s', async (type, event) => {
-        const { worker, emitted } = await setup();
-        worker.reply({ jobType: 'embeddings', type, text: 't', embeddings: [1, 2] });
-        expect(emitted(event)).toEqual([{ text: 't', embeddings: [1, 2] }]);
     });
 
     it('updateBtnTitle marks the model as loaded and tells the emitter', async () => {

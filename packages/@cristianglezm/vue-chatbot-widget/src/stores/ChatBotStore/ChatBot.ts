@@ -1,7 +1,6 @@
 import { pipeline } from '@huggingface/transformers';
 import { env } from '@huggingface/transformers';
 import { TextStreamer, InterruptableStoppingCriteria } from '@huggingface/transformers';
-import { mean_pooling } from '@huggingface/transformers';
 
 import { ModelCache, isGPUAvailable } from '../AIUtils';
 import { ModelService, type ModelServiceConfig, type ProgressCallback } from '../../services/ModelService';
@@ -59,12 +58,12 @@ export const createChatBot = ({ load = null }: { load?: ModelLoad | null } = {})
  */
 export const ChatBot = createChatBot();
 /**
- * @brief Chat and embeddings of this thread, from the model in the browser (`ChatBot`) and from a server.
+ * @brief The chat of this thread, from the model in the browser (`ChatBot`) and from a server.
  * This is the one place that gives the pieces of transformers.js that generation uses.
  */
 export const llm = new LLMService({
     model: ChatBot,
-    library: { TextStreamer, InterruptableStoppingCriteria, meanPooling: mean_pooling } as unknown as LLMLibrary,
+    library: { TextStreamer, InterruptableStoppingCriteria } as unknown as LLMLibrary,
     remoteClient: createRemoteClient
 });
 
@@ -119,19 +118,3 @@ export const rChat = (...args: Parameters<LLMService['rChat']>) => llm.rChat(...
  * @returns {Promise<Array<Object>>} - Formatted response containing role-based text content.
  */
 export const chat = (...args: Parameters<LLMService['chat']>) => llm.chat(...args);
-/**
- * @brief Extracts sentence embeddings from input text.
- * @param {String} text - text to convert to embeddings
- * @returns {Promise<Array<Number>>}
- */
-export const getEmbeddings = (...args: Parameters<LLMService['embeddings']>) => llm.embeddings(...args);
-/**
- * @brief Extracts sentence embeddings from input text, from a server.
- * @param {String} text - text to convert to embeddings
- * @param {Object} remoteOptions - options for remote server.
- * @param {String} remoteOptions.url - url for backend
- * @param {String} remoteOptions.api_key - api key for backend access
- * @param {String} remoteOptions.model - model to use if supported.
- * @returns {Promise<Array<Number>>}
- */
-export const getREmbeddings = (...args: Parameters<LLMService['rEmbeddings']>) => llm.rEmbeddings(...args);

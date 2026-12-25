@@ -42,9 +42,6 @@ export interface ChatDocument {
  */
 export type WireTool = Partial<Tool> & { description: string };
 
-/** What is embedded and why: the message of the person, a document (by its title) or a tool (by its description). */
-export type EmbeddingKind = 'user' | 'document' | 'tool';
-
 /** How a local model is loaded. `host` is where its files come from (`huggingface`, or `localhost` for the files of the application). */
 export interface ModelOptions {
     host: string;

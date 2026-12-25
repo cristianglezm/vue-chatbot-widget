@@ -87,7 +87,7 @@ describe('CacheManager and the helpers are used as typed', () => {
 describe('the vector store is used as typed', () => {
     beforeEach(() => setActivePinia(createPinia()));
 
-    it('documents are text under a title, tools are schemas with a description, embeddings are numbers', () => {
+    it('documents are text under a title, tools are schemas with a description', () => {
         const store = useVectorStore();
         store.addDocument('How?', 'Like this.');
         const content: string | undefined = store.getDocument('How?');
@@ -95,15 +95,9 @@ describe('the vector store is used as typed', () => {
         store.addTool('weather', { description: 'weather', name: 'weather', parameters: {} });
         const tool = store.getTool('weather');
         expect(tool?.description).toBe('weather');
-        store.addDocumentEmbeddings('How?', new Float32Array([1, 0]));
-        store.addToolEmbeddings('weather', [0, 1]);
-        const titles: string[] = store.retrieveDocuments([1, 0], 0.9);
-        const tools = store.retrieveTools(new Float32Array([0, 1]));
-        expect(titles).toEqual(['How?']);
-        expect(tools.map((t) => t.description)).toEqual(['weather']);
     });
 
-    it('does not take a title that is not text, a tool with no description, or embeddings that are not numbers', () => {
+    it('does not take a title that is not text, a tool with no description', () => {
         const store = useVectorStore();
         // checked by the compiler, never run: a call that must not compile would otherwise change the store
         const mustNotCompile = () => {
@@ -111,8 +105,6 @@ describe('the vector store is used as typed', () => {
             store.hasDocument(1);
             // @ts-expect-error a tool is found by its description
             store.addTool('x', { name: 'no description' });
-            // @ts-expect-error embeddings are numbers
-            store.retrieveDocuments('not numbers');
             // @ts-expect-error the content of a document is text
             store.addDocument('t', { not: 'text' });
         };
