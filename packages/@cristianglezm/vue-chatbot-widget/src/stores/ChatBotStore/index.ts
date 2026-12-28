@@ -1,3 +1,4 @@
+import { withPassages, type Passage } from '../../services/passages';
 import { settingKey, settingsFor } from '../../repositories/storage';
 import { splitReasoning } from '../../services/reasoning';
 import { modelsFor } from '../../services/modelCatalog';
@@ -14,7 +15,10 @@ import { markRaw, toRaw } from 'vue';
 import { useErrorStore } from '../ErrorStore';
 
 /** What an answer is asked with: the template of the chat and the tools and documents that the model is told about. */
-export type AskOptions = Partial<Omit<ChatRequest, 'messages'>>;
+export type AskOptions = Partial<Omit<ChatRequest, 'messages'>> & {
+    /** pieces of the files of the person, for this request only */
+    passages?: Passage[];
+};
 
 /** What the widget shows of who said a message: the model, the person, the widget itself (`info`: it is never sent to the model). */
 export type MessageRole = Role | 'info';
@@ -379,17 +383,17 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             this.addMessage('info', 'Stopped.');
         },
         async requestChat(options: AskOptions){
-            startTurn(this.__filterInfo(), options, false);
+            startTurn(withPassages(this.__filterInfo(), options.passages), options, false);
         },
         async requestStreamingChat(options: AskOptions){
-            startTurn(this.__filterInfo(), options, true);
+            startTurn(withPassages(this.__filterInfo(), options.passages), options, true);
         },
         /** Asks again for the answer that came after the message with that id (it and what followed are dropped). */
         async requestRegenerate(id: number, options: AskOptions){
             // what the model gets has no info messages, what the user sees keeps them.
             const before = this.__filterInfo().filter(conv => conv.id  < id);
             this.chatHistory = toRaw(this.chatHistory).filter(conv => conv.id  < id);
-            startTurn(before, options, true);
+            startTurn(withPassages(before, options.passages), options, true);
         },
         /**
          * @brief Asks the worker to load the model (or checks the remote server).

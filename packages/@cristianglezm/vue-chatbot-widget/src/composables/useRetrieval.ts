@@ -6,6 +6,12 @@ import type { useEmbeddingStore } from '../stores/EmbeddingStore';
 import type { useVectorStore } from '../stores/vectorStore';
 import type { useErrorStore } from '../stores/ErrorStore';
 import type { WireTool } from '../protocol';
+import type { useUploadStore } from '../stores/UploadStore';
+import type { Passage } from '../services/passages';
+
+/** As many pieces of the files of the person as go with a message: four are some 1,400 tokens. */
+export const MAX_PASSAGES = 4;
+interface Piece extends Passage { id: string }
 
 export interface RetrievalDeps {
     props: { tools?: unknown[] | null; documents?: unknown[] | null };
@@ -14,6 +20,8 @@ export interface RetrievalDeps {
     vectorStore: ReturnType<typeof useVectorStore>;
     embeddingStore: ReturnType<typeof useEmbeddingStore>;
     errorStore: ReturnType<typeof useErrorStore>;
+    /** the files that the person added */
+    uploadStore: ReturnType<typeof useUploadStore>;
     /** tells the person something, in the chat */
     say: (text: string) => void;
 }
@@ -22,6 +30,8 @@ export interface RetrievalDeps {
 export interface ChatContext {
     tools: WireTool[] | null;
     documents: string[] | null;
+    /** pieces of the files that the person added, when there are any */
+    passages?: Passage[];
 }
 
 /** an app marks with `always: true` what the model must be told about whatever the message is, ie: `getDocument` */
@@ -45,7 +55,7 @@ const unmarked = (tool: WireTool): WireTool => {
  * The vectors are brought up to date before every search: a text that was embedded before is read from the cache, and another
  * model or server gives another set. A model of the browser is never downloaded for a message: the person loads it.
  */
-export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, say }: RetrievalDeps) {
+export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, uploadStore, say }: RetrievalDeps) {
     /** the vectors of tools and documents are being made: it can take a while on a slow machine */
     const computing = ref(false);
     let told = false;
@@ -66,6 +76,19 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
         provider, cache: embeddingStore.vectors, id: (document) => document.title, chunks: (document) => [documentText(document)],
         always: isAlways,
     });
+    const passages = new VectorCollection<Piece>({ provider, cache: embeddingStore.vectors, id: (piece) => piece.id, chunks: (piece) => [piece.text] });
+    let toldLeftOut = false;
+    const pieces = (): Piece[] => uploadStore.files.flatMap((file) => file.chunks.map((text, i) => ({ id: `${file.name}#${i}`, file: file.name, text })));
+    const asPassage = ({ file, text }: Piece): Passage => ({ file, text });
+    // with no search there is no choosing: the first pieces go, and the person is told when that is not all
+    const firstPassages = (context: ChatContext): ChatContext => {
+        const all = pieces();
+        if(all.length > MAX_PASSAGES && !toldLeftOut){
+            toldLeftOut = true;
+            say(`The files are too long to give whole without a search: only their first ${MAX_PASSAGES} pieces are used.`);
+        }
+        return all.length ? { ...context, passages: all.slice(0, MAX_PASSAGES).map(asPassage) } : context;
+    };
     // the configuration that the cache was last cleared of the others for
     let prunedFor = '';
     let warned = false;
@@ -78,7 +101,7 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
 
     // the titles of the documents that the app marked (the store keeps the titles and the content only)
     const pinnedTitles = () => new Set((props.documents as Array<{ title: string }> | null | undefined)?.filter(isAlways).map((d) => d.title));
-    const forModel = ({ tools, documents }: ChatContext): ChatContext => ({ tools: tools?.map(unmarked) ?? null, documents });
+    const forModel = (context: ChatContext): ChatContext => ({ ...context, tools: context.tools?.map(unmarked) ?? null });
 
     const sync = async () => {
         const all = everything();
@@ -87,6 +110,7 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
         try{
             await tools.sync(all.tools ?? []);
             await documents.sync((all.documents ?? []).map((title) => ({ title, always: pinned.has(title) })));
+            await passages.sync(pieces());
         }finally{
             computing.value = false;
         }
@@ -118,15 +142,17 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
         const closeTools = new Set(tools.search(vector, limits).map((match) => match.id));
         const closeDocuments = new Set(documents.search(vector, limits).map((match) => match.id));
         // in the order that the app gave them, not by score
-        return {
+        const found: ChatContext = {
             tools: all.tools?.filter((tool) => closeTools.has(toolId(tool))).map((tool) => toRaw(tool)) ?? null,
             documents: all.documents?.filter((title) => closeDocuments.has(title)) ?? null,
         };
+        const closePassages = passages.search(vector, { threshold: options.threshold, maxResults: MAX_PASSAGES }).map((match) => asPassage(match.item));
+        return closePassages.length ? { ...found, passages: closePassages } : found;
     };
 
     // whether there is anything to search, and someone to ask
     const canSearch = (all: ChatContext) => {
-        if(!options.useEmbeddings || !(all.tools?.length || all.documents?.length)){
+        if(!options.useEmbeddings || !(all.tools?.length || all.documents?.length || uploadStore.files.length)){
             return false;
         }
         if(!embeddingStore.hasWorker()){
@@ -147,6 +173,7 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
 
     /** makes the vectors of the tools and documents ahead of the first message, when the model is ready */
     const prepare = async () => {
+        await uploadStore.load();
         if(canSearch(everything()) && isAsked()){
             await update().catch(failed);
         }
@@ -155,26 +182,31 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
     const find = async (message: string): Promise<ChatContext> => {
         const all = everything();
         if(!canSearch(all)){
-            return all;
+            return firstPassages(all);
         }
         if(!isAsked()){
             if(!toldNotLoaded){
                 toldNotLoaded = true;
                 say('The embeddings are not loaded, so every tool and document is used. Click the red dot to load them.');
             }
-            return all;
+            return firstPassages(all);
         }
         toldNotLoaded = false;
         try{
             return await search(message);
         }catch(error){
             failed(error);
-            return all;
+            return firstPassages(all);
         }
     };
 
     /** what goes to the model with this message. It does not reject: a search that fails is said, and gives everything. */
-    const contextFor = async (message: string): Promise<ChatContext> => forModel(await find(message));
+    const contextFor = async (message: string): Promise<ChatContext> => {
+        if(!uploadStore.loaded){
+            await uploadStore.load();
+        }
+        return forModel(await find(message));
+    };
 
     return { contextFor, prepare, computing };
 }

@@ -258,6 +258,7 @@ import { applyWidgetConfig } from '../services/widgetConfig';
 import { useErrorStore } from '../stores/ErrorStore';
 import { useVectorStore } from '../stores/vectorStore';
 import { useEmbeddingStore } from '../stores/EmbeddingStore';
+import { useUploadStore } from '../stores/UploadStore';
 import { useRetrieval } from '../composables/useRetrieval';
 import EmbeddingOptions from './EmbeddingOptions.vue';
 import NumberField from './ui/NumberField.vue';
@@ -287,6 +288,7 @@ const ChatBotStore = useChatBotStore();
 const KokoroStore = useKokoroStore();
 const vectorStore = useVectorStore();
 const EmbeddingStore = useEmbeddingStore();
+const UploadStore = useUploadStore();
 defineOptions({
     shadow: true
 });
@@ -358,12 +360,12 @@ const data = reactive({
 });
 
 const { contextFor, prepare: prepareEmbeddings, computing } = useRetrieval({
-    props, options: data.options, vectorStore, embeddingStore: EmbeddingStore, errorStore: ErrorStore,
+    props, options: data.options, vectorStore, embeddingStore: EmbeddingStore, errorStore: ErrorStore, uploadStore: UploadStore,
     say: (text) => ChatBotStore.addMessage('info', text),
 });
 // a model of the browser that the chat cannot search without
 const embeddingsNeeded = () => data.options.useEmbeddings && EmbeddingStore.isLocal && EmbeddingStore.hasWorker() &&
-    Boolean(props.tools?.length || props.documents?.length);
+    Boolean(props.tools?.length || props.documents?.length || UploadStore.files.length);
 const {
     chat, pending, pendingShown, isChatBusy, sendMessage, regenerate, onStream, finish,
 } = useChatFlow({ props, chatBotStore: ChatBotStore, errorStore: ErrorStore, contextFor });
@@ -419,6 +421,7 @@ const resetChat = () => {
 // a new conversation when the widget is mounted and when the element that holds it is shown again
 const { watch: watchParent, stop: stopWatchingParent } = useRestartOnShow({ element: chatBox, restart: resetChat, place: resetPosition, later });
 onMounted(() => {
+    UploadStore.load();
     attachAudioPlayer();
     if(props.tools){
         vectorStore.mapTools(props.tools);

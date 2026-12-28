@@ -33,6 +33,7 @@ export const useWidgetHarness = () => {
             ...await import('../../src/stores/ErrorStore'),
             ...await import('../../src/stores/vectorStore'),
             ...await import('../../src/stores/EmbeddingStore'),
+            ...await import('../../src/stores/UploadStore'),
         };
         h.ChatBotWidget = (await import('../../src/components/ChatBotWidget.vue')).default;
         // jsdom has none of these
@@ -56,6 +57,7 @@ export const useWidgetHarness = () => {
         h.errorStore = h.stores.useErrorStore();
         h.vector = h.stores.useVectorStore();
         h.embeddingStore = h.stores.useEmbeddingStore();
+        h.stores.useUploadStore();
         h.chatbot = new FakeWorker();
         h.embedder = new FakeWorker();
         h.embeddingStore.wm.addWorker('embeddings', h.embedder);

@@ -22,6 +22,7 @@ beforeAll(async () => {
         ...await import('../src/stores/ErrorStore'),
         ...await import('../src/stores/vectorStore'),
         ...await import('../src/stores/EmbeddingStore'),
+        ...await import('../src/stores/UploadStore'),
     };
     ChatBotWidget = (await import('../src/components/ChatBotWidget.vue')).default;
 });
@@ -75,6 +76,7 @@ describe('ChatBotWidget', () => {
         kokoro = new FakeWorker();
         // replaces the worker of the (module level) worker manager, its handlers stay
         stores.useEmbeddingStore();
+        stores.useUploadStore();
         chatStore.wm.addWorker('chatbot', chatbot);
         kokoroStore.wm.addWorker('kokoro', kokoro);
     });
