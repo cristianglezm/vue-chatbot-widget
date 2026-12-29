@@ -230,6 +230,15 @@ const documents = [
 </template>
 ```
 
+### Tools and documents per page
+
+`tools` and `documents` are read at each message, so give the widget the ones that matter where the person is:
+
+```js
+const route = useRoute();
+const tools = computed(() => [...commonTools, ...(toolsOfRoute[route.name] ?? [])]);
+```
+
 ### Files
 
 With the `+` button next to Send the person can add text and Markdown files (up to 1 MB each). They are kept in the browser,

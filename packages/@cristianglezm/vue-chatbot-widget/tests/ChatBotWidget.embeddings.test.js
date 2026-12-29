@@ -1,6 +1,6 @@
 // The widget with the embeddings on: which tools and documents go to the model with a message.
 import { describe, it, expect, vi } from 'vitest';
-import { nextTick } from 'vue';
+import { nextTick, reactive } from 'vue';
 import { useWidgetHarness } from './helpers/widgetHarness';
 
 vi.mock('@huggingface/transformers', () => ({ pipeline: vi.fn(), env: {}, TextStreamer: class {}, InterruptableStoppingCriteria: class { interrupt(){} }, mean_pooling: vi.fn(), RawAudio: class {} }));
@@ -251,5 +251,52 @@ describe('ChatBotWidget with tools and documents that are always given', () => {
         expect(asked.tools).toStrictEqual(always.map(plain));
         // (the app's own objects are not changed)
         expect(always[0].always).toBe(true);
+    });
+});
+
+describe('ChatBotWidget when the app changes its tools and documents, ie: on another page', () => {
+    const h = useWidgetHarness();
+    const home = [{ name: 'goto', description: 'go to a page' }];
+    const flowers = [{ name: 'water', description: 'water a flower' }];
+    const ask = async (wrapper) => {
+        const before = h.sent(h.chatbot, 'streaming').length;
+        await h.type(wrapper, 'hello');
+        await h.send(wrapper);
+        const embedded = await h.embed();
+        h.chatbot.reply({ jobType: 'done' });
+        await nextTick();
+        expect(h.sent(h.chatbot, 'streaming')).toHaveLength(before + 1);
+        return { ...h.sent(h.chatbot, 'streaming').at(-1), embedded };
+    };
+
+    it.each([['off', false], ['on', true]])('gives what there is at the time of each message, with embeddings %s', async (_state, useEmbeddings) => {
+        const wrapper = await h.mountWidget({ options: { useEmbeddings }, props: { tools: home, documents: [{ title: 'start', content: 'a' }] } });
+        if(useEmbeddings){
+            await h.loadEmbeddings();
+        }
+        await h.open(wrapper);
+        expect(await ask(wrapper)).toMatchObject({ tools: home, documents: ['start'] });
+        expect(h.stores.useVectorStore().getDocument('start')).toBe('a');
+
+        await wrapper.setProps({ tools: flowers, documents: [{ title: 'care', content: 'b' }] });
+        const second = await ask(wrapper);
+        expect(second).toMatchObject({ tools: flowers, documents: ['care'] });
+        expect(second.tools).toHaveLength(1);
+        expect(second.embedded).toEqual(useEmbeddings ? [['water: water a flower'], ['care'], ['hello']] : []);
+        // (the app's executor reads documents from the store)
+        expect(h.stores.useVectorStore().getDocument('care')).toBe('b');
+
+        await wrapper.setProps({ tools: null, documents: null });
+        expect(await ask(wrapper)).toMatchObject({ tools: null, documents: null });
+    });
+
+    it('sees a tool that is pushed into the same list, and gives one of the same name once', async () => {
+        const tools = reactive([...home]);
+        const wrapper = await h.mountWidget({ props: { tools, documents: null } });
+        await h.open(wrapper);
+        tools.push(flowers[0], { name: 'goto', description: 'again' });
+        const { tools: given } = await ask(wrapper);
+        expect(given.map((tool) => tool.name)).toEqual(['goto', 'water']);
+        expect(() => structuredClone(given)).not.toThrow();
     });
 });

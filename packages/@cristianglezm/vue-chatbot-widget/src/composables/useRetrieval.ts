@@ -3,7 +3,6 @@ import { VectorCollection } from '../services/VectorCollection';
 import { documentText, toolId, toolText } from '../services/embeddingText';
 import { canonicalize, embeddingConfigId } from '../services/embeddingConfig';
 import type { useEmbeddingStore } from '../stores/EmbeddingStore';
-import type { useVectorStore } from '../stores/vectorStore';
 import type { useErrorStore } from '../stores/ErrorStore';
 import type { WireTool } from '../protocol';
 import type { useUploadStore } from '../stores/UploadStore';
@@ -16,8 +15,6 @@ interface Piece extends Passage { id: string }
 export interface RetrievalDeps {
     props: { tools?: unknown[] | null; documents?: unknown[] | null };
     options: { useEmbeddings: boolean; threshold: number; maxResults?: number | string };
-    /** the tools and documents that the app gave */
-    vectorStore: ReturnType<typeof useVectorStore>;
     embeddingStore: ReturnType<typeof useEmbeddingStore>;
     errorStore: ReturnType<typeof useErrorStore>;
     /** the files that the person added */
@@ -57,7 +54,7 @@ const unmarked = (tool: WireTool): WireTool => {
  * The vectors are brought up to date before every search: a text that was embedded before is read from the cache, and another
  * model or server gives another set. A model of the browser is never downloaded for a message: the person loads it.
  */
-export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, uploadStore, uploadsAllowed, say }: RetrievalDeps) {
+export function useRetrieval({ props, options, embeddingStore, errorStore, uploadStore, uploadsAllowed, say }: RetrievalDeps) {
     /** the vectors of tools and documents are being made: it can take a while on a slow machine */
     const computing = ref(false);
     let told = false;
@@ -97,9 +94,14 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
     let warned = false;
     let toldNotLoaded = false;
 
+    // read from the props each time: an app changes them, ie: with its route. A tool of a name, or a document of a title, once.
+    const once = <T>(items: T[], id: (item: T) => string): T[] => {
+        const seen = new Set<string>();
+        return items.filter((item) => !seen.has(id(item)) && Boolean(seen.add(id(item))));
+    };
     const everything = (): ChatContext => ({
-        tools: props.tools ? vectorStore.getTools as unknown as WireTool[] : null,
-        documents: props.documents ? vectorStore.documentsKeys() : null,
+        tools: props.tools ? once((props.tools as WireTool[]).map((tool) => toRaw(tool)), toolId) : null,
+        documents: props.documents ? once((props.documents as Array<{ title: string }>).map((document) => document.title), (title) => title) : null,
     });
 
     // the titles of the documents that the app marked (the store keeps the titles and the content only)

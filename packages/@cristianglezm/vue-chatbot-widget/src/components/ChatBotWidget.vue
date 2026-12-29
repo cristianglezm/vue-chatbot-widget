@@ -374,7 +374,7 @@ const data = reactive({
 const uploadsAllowed = computed(() => props.config?.uploads !== false &&
     !(ChatBotStore.isLocal && ChatBotStore.models.find((model) => model.id === ChatBotStore.modelOptions.model)?.uploads === false));
 const { contextFor, prepare: prepareEmbeddings, computing } = useRetrieval({
-    props, options: data.options, vectorStore, embeddingStore: EmbeddingStore, errorStore: ErrorStore, uploadStore: UploadStore,
+    props, options: data.options, embeddingStore: EmbeddingStore, errorStore: ErrorStore, uploadStore: UploadStore,
     uploadsAllowed: () => uploadsAllowed.value,
     say: (text) => ChatBotStore.addMessage('info', text),
 });
@@ -407,6 +407,15 @@ const asToolRounds = (value) => {
     const number = Number(value);
     return value !== '' && Number.isInteger(number) && number >= 0 ? number : 10;
 };
+// the store is where the app's executor reads documents from: it is given what the app has, also when that changes
+watch(() => [...(props.tools ?? []), ...(props.documents ?? [])], () => {
+    if(props.tools){
+        vectorStore.mapTools(props.tools);
+    }
+    if(props.documents){
+        vectorStore.mapDocuments(props.documents);
+    }
+}, { immediate: true });
 // a model that is not used does not stay in memory
 const onEmbeddingsChange = () => {
     onChange();
@@ -438,12 +447,6 @@ const { watch: watchParent, stop: stopWatchingParent } = useRestartOnShow({ elem
 onMounted(() => {
     UploadStore.load();
     attachAudioPlayer();
-    if(props.tools){
-        vectorStore.mapTools(props.tools);
-    }
-    if(props.documents){
-        vectorStore.mapDocuments(props.documents);
-    }
     listenForLoads();
     listen(KokoroStore.channel, 'ChatBotWidget#audioResp', onAudioResponse);
     listen(KokoroStore.channel, 'ChatBotWidget#AudioChunkDone', onAudioChunkDone);
