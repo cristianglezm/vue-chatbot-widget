@@ -204,4 +204,42 @@ describe('ChatBotWidget with files that were added', () => {
             expect(wrapper.text().includes('sent to your server')).toBe(told);
         });
     });
+
+    describe('when the app takes them away', () => {
+        const plus = (wrapper) => wrapper.find('[aria-label="More options"]');
+        const stored = async () => {
+            const store = await uploads();
+            await store.add(file('w.txt', 'weather: rain'));
+            return store;
+        };
+
+        it('with its config there is no + button, and the files added before are not given', async () => {
+            const wrapper = await mounted(await stored(), { load: false, props: { config: { uploads: false } } });
+            expect(plus(wrapper).exists()).toBe(false);
+            await ask(wrapper);
+            expect(question(asked()[0])).toBe('what is the weather?');
+            expect(h.embedder.posted).toEqual([]);
+        });
+
+        it('for a model of its list, while that model is the one in use in the browser', async () => {
+            const wrapper = await mounted(await stored(), { load: false, props: { config: { uploads: true } } });
+            h.chatStore.models = [{ id: 'small', uploads: false }, { id: 'big' }];
+            const shown = async (model, isLocal = true) => {
+                h.chatStore.modelOptions.model = model;
+                h.chatStore.isLocal = isLocal;
+                await nextTick();
+                return plus(wrapper).exists();
+            };
+            expect(await shown('small')).toBe(false);
+            expect(await shown('big')).toBe(true);
+            expect(await shown('typed by hand')).toBe(true);
+            // a server's model is not the one of the list
+            expect(await shown('small', false)).toBe(true);
+        });
+
+        it('a red dot that only the files needed is green without them', async () => {
+            const wrapper = await mounted(await stored(), { load: false, props: { config: { uploads: false } } });
+            expect(wrapper.findComponent({ name: 'WidgetToolbar' }).props('online')).toBe(true);
+        });
+    });
 });

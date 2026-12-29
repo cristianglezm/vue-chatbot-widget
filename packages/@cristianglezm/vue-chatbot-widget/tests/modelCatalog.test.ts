@@ -129,3 +129,10 @@ describe('defaultModelId', () => {
         expect(defaultModelId([], 'fall/back')).toBe('fall/back');
     });
 });
+
+describe('a model that takes no files', () => {
+    it('is kept as said, and only a `false` says it', () => {
+        expect(cleanModels([{ id: 'a', uploads: false }, { id: 'b', uploads: true }, { id: 'c', uploads: 0 }]))
+            .toEqual([{ id: 'a', uploads: false }, { id: 'b' }, { id: 'c' }]);
+    });
+});

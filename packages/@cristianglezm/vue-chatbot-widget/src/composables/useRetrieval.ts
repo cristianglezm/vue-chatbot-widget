@@ -22,6 +22,8 @@ export interface RetrievalDeps {
     errorStore: ReturnType<typeof useErrorStore>;
     /** the files that the person added */
     uploadStore: ReturnType<typeof useUploadStore>;
+    /** whether the app and the chosen model take files */
+    uploadsAllowed: () => boolean;
     /** tells the person something, in the chat */
     say: (text: string) => void;
 }
@@ -55,7 +57,7 @@ const unmarked = (tool: WireTool): WireTool => {
  * The vectors are brought up to date before every search: a text that was embedded before is read from the cache, and another
  * model or server gives another set. A model of the browser is never downloaded for a message: the person loads it.
  */
-export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, uploadStore, say }: RetrievalDeps) {
+export function useRetrieval({ props, options, vectorStore, embeddingStore, errorStore, uploadStore, uploadsAllowed, say }: RetrievalDeps) {
     /** the vectors of tools and documents are being made: it can take a while on a slow machine */
     const computing = ref(false);
     let told = false;
@@ -78,7 +80,8 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
     });
     const passages = new VectorCollection<Piece>({ provider, cache: embeddingStore.vectors, id: (piece) => piece.id, chunks: (piece) => [piece.text] });
     let toldLeftOut = false;
-    const pieces = (): Piece[] => uploadStore.files.flatMap((file) => file.chunks.map((text, i) => ({ id: `${file.name}#${i}`, file: file.name, text })));
+    const files = () => (uploadsAllowed() ? uploadStore.files : []);
+    const pieces = (): Piece[] => files().flatMap((file) => file.chunks.map((text, i) => ({ id: `${file.name}#${i}`, file: file.name, text })));
     const asPassage = ({ file, text }: Piece): Passage => ({ file, text });
     // with no search there is no choosing: the first pieces go, and the person is told when that is not all
     const firstPassages = (context: ChatContext): ChatContext => {
@@ -152,7 +155,7 @@ export function useRetrieval({ props, options, vectorStore, embeddingStore, erro
 
     // whether there is anything to search, and someone to ask
     const canSearch = (all: ChatContext) => {
-        if(!options.useEmbeddings || !(all.tools?.length || all.documents?.length || uploadStore.files.length)){
+        if(!options.useEmbeddings || !(all.tools?.length || all.documents?.length || files().length)){
             return false;
         }
         if(!embeddingStore.hasWorker()){

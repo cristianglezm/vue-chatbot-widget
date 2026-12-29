@@ -69,6 +69,8 @@ export interface ChatModelEntry {
     dtype?: string;
     /** How the model in the browser generates with this model: over greedy decoding and 256 tokens, which is what it does without. */
     generation?: Partial<GenerationOptions>;
+    /** `false`: files cannot be added while this model is the chosen one */
+    uploads?: boolean;
 }
 
 export interface RemoteChatOptions extends GenerationOptions {

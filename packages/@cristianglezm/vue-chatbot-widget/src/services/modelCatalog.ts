@@ -50,7 +50,7 @@ export const cleanModels = (models: readonly unknown[]): ChatModelEntry[] => {
         if(typeof entry !== 'object' || entry === null || !isText((entry as ChatModelEntry).id)){
             continue;
         }
-        const { id: given, label, dtype, generation } = entry as Record<string, unknown>;
+        const { id: given, label, dtype, generation, uploads } = entry as Record<string, unknown>;
         const id = (given as string).trim();
         if(seen.has(id)){
             continue;
@@ -62,6 +62,7 @@ export const cleanModels = (models: readonly unknown[]): ChatModelEntry[] => {
             ...(isText(label) ? { label } : {}),
             ...(typeof dtype === 'string' && (CHAT_DTYPES as readonly string[]).includes(dtype) ? { dtype } : {}),
             ...(generationOptions ? { generation: generationOptions } : {}),
+            ...(uploads === false ? { uploads: false } : {}),
         });
     }
     return clean;

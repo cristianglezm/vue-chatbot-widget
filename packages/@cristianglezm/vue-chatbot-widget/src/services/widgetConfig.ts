@@ -11,6 +11,8 @@ export interface WidgetConfig {
     useEmbeddings?: boolean;
     threshold?: number;
     maxToolRounds?: number;
+    /** `false` takes away the files: no `+` button, and none of those added before is given to the model */
+    uploads?: boolean;
     /** the options of the chat model, as the store has them: `{ isLocal, modelOptions: {...}, remoteOptions: {...} }` */
     llm?: Record<string, unknown>;
     /** the options of the voice, the same way */

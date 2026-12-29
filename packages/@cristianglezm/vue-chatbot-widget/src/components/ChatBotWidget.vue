@@ -37,7 +37,7 @@
         <ToolSteps v-if="ChatBotStore.toolStep" :step="ChatBotStore.toolStep" :max="ChatBotStore.maxToolRounds" @stop="ChatBotStore.stopTools()" />
         <ChatInput v-model="chat.message" :busy="isBusy" @send="sendMessage()">
           <template #extras>
-            <PlusMenu>
+            <PlusMenu v-if="uploadsAllowed">
               <FilesPanel
                 :sent-to-server="!ChatBotStore.isLocal || (data.options.useEmbeddings && !EmbeddingStore.isLocal)"
                 @added="prepareEmbeddings()"
@@ -370,13 +370,17 @@ const data = reactive({
     }),
 });
 
+// the app can take the files away, for all or for a model of its list (that a server runs is not in the list)
+const uploadsAllowed = computed(() => props.config?.uploads !== false &&
+    !(ChatBotStore.isLocal && ChatBotStore.models.find((model) => model.id === ChatBotStore.modelOptions.model)?.uploads === false));
 const { contextFor, prepare: prepareEmbeddings, computing } = useRetrieval({
     props, options: data.options, vectorStore, embeddingStore: EmbeddingStore, errorStore: ErrorStore, uploadStore: UploadStore,
+    uploadsAllowed: () => uploadsAllowed.value,
     say: (text) => ChatBotStore.addMessage('info', text),
 });
 // a model of the browser that the chat cannot search without
 const embeddingsNeeded = () => data.options.useEmbeddings && EmbeddingStore.isLocal && EmbeddingStore.hasWorker() &&
-    Boolean(props.tools?.length || props.documents?.length || UploadStore.files.length);
+    Boolean(props.tools?.length || props.documents?.length || (uploadsAllowed.value && UploadStore.files.length));
 const {
     chat, pending, pendingShown, isChatBusy, sendMessage, regenerate, onStream, finish,
 } = useChatFlow({ props, chatBotStore: ChatBotStore, errorStore: ErrorStore, contextFor });

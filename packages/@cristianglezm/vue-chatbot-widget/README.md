@@ -235,6 +235,9 @@ const documents = [
 With the `+` button next to Send the person can add text and Markdown files (up to 1 MB each). They are kept in the browser,
 and the pieces close to a message are given to the model with it. With a server, those pieces are sent to it.
 
+An app can take this away: `:config="{ uploads: false }"` for the widget, or `uploads: false` on a model of the `models`
+list of the plugin, while that model runs in the browser.
+
 ### The executor
 
 It gets what the model answered and says what to show: `textForUser`, `infoForUser` and `commandsToConfirm`. It may return a
