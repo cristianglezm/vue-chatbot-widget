@@ -46,8 +46,9 @@ onUnmounted(forget);
     .plus-button{
         font-size: 1.5rem;
         line-height: 1;
-        min-width: 2.5rem;
-        height: 100%;
+        width: 2.75rem;
+        height: 2.75rem;
+        padding: 0;
     }
     .plus-panel{
         position: absolute;

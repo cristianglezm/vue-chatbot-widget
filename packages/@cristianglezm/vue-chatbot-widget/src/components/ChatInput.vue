@@ -104,6 +104,7 @@ const handleEnter = (event) => {
     }
     .chat-buttons{
         display: flex;
+        align-items: flex-end;
         gap: 0.4rem;
         margin: 0 0.4rem;
         --cw-button-margin: 0;
@@ -111,5 +112,9 @@ const handleEnter = (event) => {
     .send-button{
         display: flex;
         align-items: center;
+        justify-content: center;
+        width: 2.75rem;
+        height: 2.75rem;
+        padding: 0;
     }
 </style>

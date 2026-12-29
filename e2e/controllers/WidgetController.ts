@@ -12,6 +12,8 @@ export class WidgetController {
 
   get textarea() { return this.root.getByPlaceholder('Type a message...'); }
   get sendButton() { return this.root.getByRole('button', { name: 'Send' }); }
+  get moreButton() { return this.root.getByRole('button', { name: 'More options' }); }
+  get moreMenu() { return this.root.getByRole('group', { name: 'More options' }); }
   get led() { return this.root.locator('.led-button svg'); }
   get online() { return this.root.locator('.status-icon-online'); }
   get offline() { return this.root.locator('.status-icon-offline'); }
