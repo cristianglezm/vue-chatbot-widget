@@ -54,10 +54,12 @@ describe('ChatBotWidget: options, panels and config', () => {
         { name: 'the chat model', index: 0, store: () => h.chatStore, worker: () => h.chatbot, key: 'FlowerEvolverChatBotIsLocal', load: 'ChatBotWidget#loadChatBotModel' },
         { name: 'the speech model', index: 1, store: () => h.kokoroStore, worker: () => h.kokoro, key: 'FlowerEvolverKokoroIsLocal', load: 'ChatBotWidget#loadKokoroModel' },
     ])('switching $name between local and remote', ({ index, store, worker, key, load }) => {
+        // (the panel of the voice is there only while speech is generated)
+        const speaking = { options: { generateSpeech: true, useEmbeddings: false } };
         const toggle = (wrapper) => switchPanel(wrapper, index).vm.$emit('onChange');
 
         it('saves the choice', async () => {
-            const wrapper = await h.mountWidget();
+            const wrapper = await h.mountWidget(speaking);
             toggle(wrapper);
             expect(store().isLocal).toBe(false);
             expect(localStorage.getItem(key)).toBe('false');
@@ -69,7 +71,7 @@ describe('ChatBotWidget: options, panels and config', () => {
         // the reset was asked after isLocal had been changed, and a store that is not local ignores it:
         // the local model stayed in memory and the led stayed green
         it('local to remote: the local model that was loaded is reset', async () => {
-            const wrapper = await h.mountWidget();
+            const wrapper = await h.mountWidget(speaking);
             store().isModelLoaded = true;
             toggle(wrapper);
             expect(h.sent(worker(), 'reset')).toHaveLength(1);
@@ -78,14 +80,14 @@ describe('ChatBotWidget: options, panels and config', () => {
         });
 
         it('local to remote: nothing to reset when nothing was loaded', async () => {
-            const wrapper = await h.mountWidget({ loaded: false });
+            const wrapper = await h.mountWidget({ ...speaking, loaded: false });
             store().isModelLoaded = false;
             toggle(wrapper);
             expect(worker().posted).toEqual([]);
         });
 
         it('remote to local: loads the local model if something was loaded', async () => {
-            const wrapper = await h.mountWidget();
+            const wrapper = await h.mountWidget(speaking);
             store().isLocal = false;
             store().isModelLoaded = true;
             const asked = vi.fn();
@@ -96,7 +98,7 @@ describe('ChatBotWidget: options, panels and config', () => {
         });
 
         it('remote to local: nothing to load when nothing was loaded', async () => {
-            const wrapper = await h.mountWidget({ loaded: false });
+            const wrapper = await h.mountWidget({ ...speaking, loaded: false });
             store().isLocal = false;
             store().isModelLoaded = false;
             const asked = vi.fn();
@@ -202,6 +204,23 @@ describe('ChatBotWidget: options, panels and config', () => {
             expect(wrapper.text()).toContain('Tool step 2 of 5');
             await stop().trigger('click');
             expect(stopTools).toHaveBeenCalledOnce();
+        });
+    });
+
+    describe('the voice options', () => {
+        const panels = (wrapper) => wrapper.findAll('details summary').map((summary) => summary.text());
+
+        it('are shown only while speech is generated, and the voice is freed when it is turned off', async () => {
+            const wrapper = await h.mountWidget();
+            expect(panels(wrapper)).not.toContain('TTS Options');
+
+            await wrapper.find('#generateSpeech').setValue(true);
+            expect(panels(wrapper)).toEqual(['LLM Options', 'TTS Options']);
+            expect(h.sent(h.kokoro, 'reset')).toHaveLength(0);
+
+            await wrapper.find('#generateSpeech').setValue(false);
+            expect(panels(wrapper)).toEqual(['LLM Options']);
+            expect(h.sent(h.kokoro, 'reset')).toHaveLength(1);
         });
     });
 });

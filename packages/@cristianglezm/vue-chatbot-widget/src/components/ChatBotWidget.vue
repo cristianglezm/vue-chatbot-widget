@@ -53,7 +53,7 @@
         <div class="widget-options">
           <CheckboxField
             v-model="data.options.generateSpeech" class="option-box" input-id="generateSpeech" label="Generate Speech: "
-            tooltip="if checked it will automatically generate text-to-speech for each message generated." @change="onChange"
+            tooltip="if checked it will automatically generate text-to-speech for each message generated." @change="onSpeechChange"
           />
           <CheckboxField
             v-model="data.options.useEmbeddings" class="option-box" input-id="useEmbeddings" label="Use Embeddings: "
@@ -74,7 +74,7 @@
               </template>
             </SwitchPanel>
           </DetailsPanel>
-          <DetailsPanel summary="TTS Options">
+          <DetailsPanel v-if="data.options.generateSpeech" summary="TTS Options">
             <SwitchPanel :mode="KokoroStore.isLocal" :left="'Model Options'" :right="'Remote Options'" @on-change="togglePanelKokoro">
               <template #left>
                 <KokoroModelOptions :emitter="emitter" />
@@ -417,6 +417,12 @@ watch(() => [...(props.tools ?? []), ...(props.documents ?? [])], () => {
     }
 }, { immediate: true });
 // a model that is not used does not stay in memory
+const onSpeechChange = () => {
+    onChange();
+    if(!data.options.generateSpeech){
+        KokoroStore.requestReset();
+    }
+};
 const onEmbeddingsChange = () => {
     onChange();
     if(!data.options.useEmbeddings){

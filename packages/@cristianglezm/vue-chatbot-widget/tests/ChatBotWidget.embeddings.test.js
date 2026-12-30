@@ -200,8 +200,8 @@ describe('ChatBotWidget with embeddings', () => {
         const panel = () => wrapper.findComponent({ name: 'EmbeddingOptions' });
         expect(panel().exists()).toBe(true);
 
-        // after the models of the chat and of the voice
-        expect(wrapper.findAll('details summary').map((summary) => summary.text())).toEqual(['LLM Options', 'TTS Options', 'Embeddings Options']);
+        // after the model of the chat (the voice's is there only with speech on)
+        expect(wrapper.findAll('details summary').map((summary) => summary.text())).toEqual(['LLM Options', 'Embeddings Options']);
 
         panel().vm.$emit('update:threshold', 0.5);
         panel().vm.$emit('update:maxResults', 3);
