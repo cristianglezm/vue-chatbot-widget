@@ -230,6 +230,11 @@ const documents = [
 </template>
 ```
 
+### Voices
+
+The voice in the browser is Kokoro (English) or Supertonic (English, Spanish, French, Portuguese, Korean), chosen in the
+options. Supertonic is loaded with transformers.js; its model has its own licence (OpenRAIL-M), read it before you ship it.
+
 ### Tools and documents per page
 
 `tools` and `documents` are read at each message, so give the widget the ones that matter where the person is:

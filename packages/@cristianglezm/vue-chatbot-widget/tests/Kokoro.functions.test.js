@@ -7,7 +7,7 @@ vi.mock('../src/services/remoteClient', () => ({
     // the client of a server is the one of the test: the key and the url are what was recorded
     createRemoteClient: (apiKey, url) => { hf.ctor.push(apiKey); hf.endpoints.push(url); return hf.client; },
 }));
-vi.mock('@huggingface/transformers', () => ({ env: {}, RawAudio: class {} }));
+vi.mock('@huggingface/transformers', () => ({ pipeline: vi.fn(), env: {}, RawAudio: class {} }));
 vi.mock('kokoro-js', () => ({ KokoroTTS: class {}, TextSplitterStream: class FakeSplitter { push() {} close() {} async *[Symbol.asyncIterator]() {} } }));
 vi.mock('../src/stores/AIUtils', () => ({ ModelCache: class {}, isGPUAvailable: vi.fn() }));
 

@@ -1,6 +1,10 @@
 <template>
   <div class="ModelOptions-container">
-    <h2> Kokoro Model Options</h2>
+    <h2> Voice Model Options</h2>
+    <SelectField
+      v-model="engine" class="option-box" input-id="voice-engine-select" label=" Engine: "
+      tooltip="what speaks: Kokoro (English), or Supertonic (English, Spanish, French, Portuguese, Korean)" :options="ENGINES"
+    />
     <SelectField
       id="kokoro-host-option" v-model="data.modelOptions.host" class="option-box" input-id="kokoro-host-select" label=" Host: "
       tooltip="Host from which to download the model" name="hosts" :options="hosts" @change="onChange()"
@@ -8,7 +12,7 @@
     <div id="kokoro-model-option" class="option-box labelInputArea">
       <ToolTip :info="'model to download'" />
       <label for="kokoro-model-id"> Model: </label>
-      <input id="kokoro-model-id" v-model="data.modelOptions.model" type="text" :class="{'disabled': !isLocalHost}" :disabled="isLocalHost === false" :placeholder="data.defaultModel" @change="onChange()">
+      <input id="kokoro-model-id" v-model="data.modelOptions.model" type="text" :class="{'disabled': !isLocalHost}" :disabled="isLocalHost === false" :placeholder="defaultModel" @change="onChange()">
     </div>
     <FieldRow id="kokoro-device-option" class="option-box" label=" Device: " tooltip="where to run the model" input-id="kokoro-device-cpu">
       <RadioField v-model="data.modelOptions.device" input-id="kokoro-device-cpu" name="kokoro-device" value="CPU" label="CPU" @change="onChange()" />
@@ -19,11 +23,15 @@
     </FieldRow>
     <SelectField
       id="kokoro-model-dtype" v-model="data.modelOptions.dtype" class="option-box" input-id="kokoro-quant-select-dtype" label=" DType: "
-      tooltip="select which quantification the model will have." name="quants-dtype" :options="quants.map((value) => ({ value }))" @change="onChange()"
+      tooltip="select which quantification the model will have." name="quants-dtype" :options="(engine === 'supertonic' ? ['fp32'] : quants).map((value) => ({ value }))" @change="onChange()"
+    />
+    <SelectField
+      v-if="engine === 'supertonic'" v-model="data.modelOptions.language" class="option-box" input-id="voice-language-select" label=" Language: "
+      tooltip="the language of the text that is spoken" :options="SUPERTONIC_LANGUAGES" @change="onChange()"
     />
     <SelectField
       id="kokoro-model-voice" v-model="data.modelOptions.voice" class="option-box" input-id="kokoro-voice-select" label=" Voice: "
-      tooltip="select which voice the model will use to generate the audio." name="voice-type" :options="voices.map((value) => ({ value }))" @change="onChange()"
+      tooltip="select which voice the model will use to generate the audio." name="voice-type" :options="(engine === 'supertonic' ? SUPERTONIC_VOICES : voices).map((value) => ({ value }))" @change="onChange()"
     />
     <div style="text-align: center;">
       <button class="safe-button" :class="{ 'disabled': isModelLoaded() }" @click="loadModel"> {{ data.btnTitle }}</button>
@@ -37,7 +45,7 @@
     </div>
     <div v-if="data.openVoicesCache" style="text-align: center;">
       <SafeButton @click="toggleVoicesCacheManager()"> Close </SafeButton>
-      <CacheManager :cacheName="data.cacheKeyVoices" @on-delete-host="toggleVoicesCacheManager()" />
+      <CacheManager :cacheName="voicesCacheKey" @on-delete-host="toggleVoicesCacheManager()" />
     </div>
     <div v-else style="text-align: center;">
       <SafeButton :disabled="!isModelDownloaded()" @click="toggleVoicesCacheManager()"> Manage voices cache </SafeButton>
@@ -47,8 +55,10 @@
   
   <script setup>
     import { computed, nextTick, onMounted, onUnmounted, reactive } from 'vue';
-    import { Kokoro, isGPUAvailable, CACHE_KEY as KOKORO_CACHE_KEY, VOICES_CACHE_KEY } from '../stores/KokoroStore/Kokoro'
+    import { isGPUAvailable, CACHE_KEY as KOKORO_CACHE_KEY, VOICES_CACHE_KEY } from '../stores/KokoroStore/Kokoro'
     import { useKokoroStore } from '../stores/KokoroStore';
+    import { isSupertonic, SUPERTONIC_MODEL, SUPERTONIC_VOICES, SUPERTONIC_LANGUAGES, SUPERTONIC_VOICES_CACHE_KEY } from '../services/supertonic';
+    import { defaultSpeechModelOptions } from '../protocol/defaults';
     import { CacheManager as CM } from '../stores/CacheManager';
     import CacheManager from './CacheManager.vue';
     import ToolTip from './ToolTip.vue';
@@ -71,9 +81,7 @@ import RadioField from './ui/RadioField.vue';
       openCache: false,
       openVoicesCache: false,
       cacheKey: KOKORO_CACHE_KEY,
-      cacheKeyVoices: VOICES_CACHE_KEY,
       forceReload: false,
-      defaultModel: Kokoro.modelOptions.model,
       btnTitle: "download / load model"
     });
     let cm = new CM(data.cacheKey);
@@ -109,6 +117,24 @@ import RadioField from './ui/RadioField.vue';
         'bm_daniel',
         'bm_fable',
     ];
+    const ENGINES = [{ value: 'kokoro', label: 'Kokoro' }, { value: 'supertonic', label: 'Supertonic' }];
+    // what a choice of engine sets
+    const ENGINE_OPTIONS = {
+      kokoro: defaultSpeechModelOptions(),
+      supertonic: { model: SUPERTONIC_MODEL, voice: SUPERTONIC_VOICES[0], dtype: 'fp32' },
+    };
+    // the engine is the one of the model, so there is nothing more to save
+    const engine = computed({
+      get: () => (isSupertonic(data.modelOptions.model) ? 'supertonic' : 'kokoro'),
+      set: (chosen) => {
+        const { model, voice, dtype } = ENGINE_OPTIONS[chosen];
+        Object.assign(data.modelOptions, { model, voice, dtype }, chosen === 'supertonic' ? { language: data.modelOptions.language ?? 'en' } : {});
+        data.openVoicesCache = false;
+        onChange();
+      },
+    });
+    const defaultModel = computed(() => ENGINE_OPTIONS[engine.value].model);
+    const voicesCacheKey = computed(() => (engine.value === 'supertonic' ? SUPERTONIC_VOICES_CACHE_KEY : VOICES_CACHE_KEY));
     const isLocalHost = computed(() => {
       return data.modelOptions.host === 'localhost';
     });
@@ -139,8 +165,10 @@ import RadioField from './ui/RadioField.vue';
         }
       };
       let dtype = "model" + getQuantName(KokoroStore.modelOptions.dtype) + ".onnx";
-      return cm.hasFiles(host, ["config.json", "tokenizer_config.json", 
-                          "tokenizer.json", "generation_config.json", dtype]);
+      const weights = engine.value === 'supertonic'
+        ? ["text_encoder.onnx", "latent_denoiser.onnx", "voice_decoder.onnx"]
+        : ["generation_config.json", dtype];
+      return cm.hasFiles(host, ["config.json", "tokenizer_config.json", "tokenizer.json", ...weights]);
     };
     const loadModel = async () => {
       if(isModelLoaded()){
@@ -161,7 +189,7 @@ import RadioField from './ui/RadioField.vue';
     };
     const onChange = () => {
       if(data.modelOptions.model === "" || data.modelOptions.host === "huggingface"){
-        data.modelOptions.model = data.defaultModel;
+        data.modelOptions.model = defaultModel.value;
       }
       if(hasModelOptionsChanged()){
         data.forceReload = true;

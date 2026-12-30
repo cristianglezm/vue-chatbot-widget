@@ -127,7 +127,8 @@ export const useKokoroStore = defineStore('KokoroStore', {
                     (state.oldModelOptions.model !== state.modelOptions.model) ||
                     (state.oldModelOptions.device !== state.modelOptions.device) ||
                     (state.oldModelOptions.dtype !== state.modelOptions.dtype) ||
-                    (state.oldModelOptions.voice !== state.modelOptions.voice));
+                    (state.oldModelOptions.voice !== state.modelOptions.voice) ||
+                    (state.oldModelOptions.language !== state.modelOptions.language));
         }
     },
     actions: {

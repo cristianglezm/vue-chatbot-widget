@@ -53,6 +53,8 @@ export interface ModelOptions {
 /** A local voice also says which voice it speaks with. */
 export interface SpeechModelOptions extends ModelOptions {
     voice: string;
+    /** the language of the text, for a voice model that speaks several (Supertonic): `en` when not said */
+    language?: string;
 }
 
 /** The server of a remote chat model (llama.cpp's, OpenAI's, ...) and how it is asked to sample. */

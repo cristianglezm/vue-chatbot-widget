@@ -86,7 +86,8 @@ const hasModelOptionsChanged = (modelOptions: SpeechModelOptions | ModelOptions)
             (Kokoro.modelOptions.model !== modelOptions.model) ||
             (Kokoro.modelOptions.device !== modelOptions.device) ||
             (Kokoro.modelOptions.dtype !== modelOptions.dtype) ||
-            Kokoro.modelOptions.voice !== (modelOptions as SpeechModelOptions).voice);
+            Kokoro.modelOptions.voice !== (modelOptions as SpeechModelOptions).voice ||
+            Kokoro.modelOptions.language !== (modelOptions as SpeechModelOptions).language);
 };
 /**
  * @brief Loads the model with the specified options. If the model options have changed, it resets the chatbot instance.

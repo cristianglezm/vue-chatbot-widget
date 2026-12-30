@@ -1,4 +1,5 @@
-import { env } from '@huggingface/transformers';
+import { env, pipeline } from '@huggingface/transformers';
+import { createSupertonic, isSupertonic, type SpeechPipeline } from '../../services/supertonic';
 import { createRemoteClient } from '../../services/remoteClient';
 import { KokoroTTS, TextSplitterStream } from "kokoro-js";
 import { ModelCache, isGPUAvailable } from '../AIUtils';
@@ -15,6 +16,10 @@ type ModelLoad = ModelServiceConfig<LocalSpeechModel, SpeechModelOptions>['load'
 const KokoroLoader = KokoroTTS as unknown as {
     from_pretrained(model: string, options: { dtype: string; device: string; progress_callback?: ProgressCallback }): Promise<LocalSpeechModel>;
 };
+
+const loadPipeline = pipeline as unknown as (
+    task: string, model: string, options: { dtype: string; device: string; progress_callback?: ProgressCallback },
+) => Promise<SpeechPipeline>;
 
 export const CACHE_KEY = 'transformers-cache';
 export const VOICES_CACHE_KEY = 'kokoro-voices';
@@ -44,12 +49,25 @@ export const createKokoro = ({ load = null }: { load?: ModelLoad | null } = {}) 
     },
     env,
     cache: () => new ModelCache(CACHE_KEY),
-    load: load ?? ((options, progress) => KokoroLoader.from_pretrained(options.model, {
-        dtype: options.dtype,
-        device: options.device === "CPU" ? "wasm" : "webgpu",
-        progress_callback: progress ?? undefined
-    }))
-    // kokoro-js gives no way to free its model: a reset only forgets it
+    load: load ?? (async (options, progress): Promise<LocalSpeechModel> => {
+        const how = {
+            dtype: options.dtype,
+            device: options.device === "CPU" ? "wasm" : "webgpu",
+            progress_callback: progress ?? undefined
+        };
+        if(!isSupertonic(options.model)){
+            return KokoroLoader.from_pretrained(options.model, how);
+        }
+        const host = options.host === 'huggingface' ? 'https://huggingface.co' : 'http://localhost';
+        const revision = options.host === 'huggingface' ? '/resolve/main' : '';
+        return createSupertonic(await loadPipeline('text-to-speech', options.model, how), {
+            base: `${host}/${options.model}${revision}`,
+            // the options of the thread can change without the model
+            language: () => Kokoro.modelOptions.language ?? 'en',
+        });
+    }),
+    // kokoro-js gives no way to free its model: a reset only forgets it. Supertonic says how to free its own.
+    dispose: (model) => (model as LocalSpeechModel & { release?(): unknown }).release?.(),
 });
 /**
  * @brief The voice model of this thread: `getInstance`, `hasModelLoaded`, `reset`, `setModelOptions` and `modelOptions`.
