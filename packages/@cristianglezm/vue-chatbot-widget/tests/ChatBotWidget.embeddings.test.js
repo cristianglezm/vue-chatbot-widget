@@ -300,3 +300,26 @@ describe('ChatBotWidget when the app changes its tools and documents, ie: on ano
         expect(() => structuredClone(given)).not.toThrow();
     });
 });
+
+describe('ChatBotWidget and vectors that nothing uses any more', () => {
+    const h = useWidgetHarness();
+
+    it('are swept once, after the lists of the visit were read', async () => {
+        const wrapper = await h.mountWidget({ options: { useEmbeddings: true }, props: { tools: [{ name: 'goto', description: 'go' }], documents: null } });
+        const old = Date.now() - 40 * 24 * 60 * 60 * 1000;
+        const vectors = h.embeddingStore.vectors;
+        await vectors.putMany([{ key: 'gone', textHash: 'g', configId: 'other', dimensions: 1, vector: new Float32Array([1]), createdAt: old }]);
+        const swept = vi.spyOn(vectors, 'pruneUnused');
+        await h.loadEmbeddings();
+        await h.open(wrapper);
+        for(let i = 0; i < 2; i++){
+            await h.type(wrapper, `hello ${i}`);
+            await h.send(wrapper);
+            await h.embed();
+            h.chatbot.reply({ jobType: 'done' });
+            await nextTick();
+        }
+        expect(swept).toHaveBeenCalledOnce();
+        expect(Date.now() - swept.mock.calls[0][0]).toBeGreaterThanOrEqual(30 * 24 * 60 * 60 * 1000 - 1000);
+    });
+});

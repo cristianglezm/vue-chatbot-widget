@@ -10,6 +10,8 @@ import type { Passage } from '../services/passages';
 
 /** As many pieces of the files of the person as go with a message: four are some 1,400 tokens. */
 export const MAX_PASSAGES = 4;
+/** how long a vector that nothing reads is kept: the tools of a page that was not visited lately are not made again */
+export const KEEP_UNUSED_MS = 30 * 24 * 60 * 60 * 1000;
 interface Piece extends Passage { id: string }
 
 export interface RetrievalDeps {
@@ -91,6 +93,7 @@ export function useRetrieval({ props, options, embeddingStore, errorStore, uploa
     };
     // the configuration that the cache was last cleared of the others for
     let prunedFor = '';
+    let swept = false;
     let warned = false;
     let toldNotLoaded = false;
 
@@ -142,6 +145,11 @@ export function useRetrieval({ props, options, embeddingStore, errorStore, uploa
         if(configId !== prunedFor){
             await embeddingStore.vectors.pruneConfigs([configId]);
             prunedFor = configId;
+        }
+        // once a visit, after the lists above were read and so marked: what nothing has asked for in a month goes
+        if(!swept){
+            swept = true;
+            await embeddingStore.vectors.pruneUnused(Date.now() - KEEP_UNUSED_MS);
         }
         const limits = { threshold: options.threshold, maxResults: Number(options.maxResults) || undefined };
         const closeTools = new Set(tools.search(vector, limits).map((match) => match.id));

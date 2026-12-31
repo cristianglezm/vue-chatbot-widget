@@ -218,6 +218,7 @@ describe('sync', () => {
             getMany: async () => { throw new Error('read'); },
             putMany: async () => { throw new Error('write'); },
             pruneConfigs: async () => 0, count: async () => 0, clear: async () => undefined,
+            pruneUnused: async () => 0,
         });
 
         it('one that fails is slower and not wrong: the vectors are made (the cache of the widget is tolerant)', async () => {

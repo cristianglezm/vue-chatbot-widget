@@ -250,6 +250,7 @@ describe('tolerant', () => {
         getMany: vi.fn(async () => { throw error; }),
         putMany: vi.fn(async () => { throw error; }),
         pruneConfigs: vi.fn(async () => { throw error; }),
+        pruneUnused: vi.fn(async () => { throw error; }),
         count: vi.fn(async () => { throw error; }),
         clear: vi.fn(async () => { throw error; }),
     });
@@ -298,5 +299,41 @@ describe('createEmbeddingCache', () => {
         expect((await cache.getMany(['c:a'])).size).toBe(0);
         await expect(cache.putMany([row('c', 'a')])).resolves.toBeUndefined();
         expect(onError).toHaveBeenCalled();
+    });
+});
+
+describe.each([
+    ['in memory', () => new MemoryEmbeddingCache() as EmbeddingCache],
+    ['in IndexedDB', () => new IndexedDbEmbeddingCache('sweep', new IDBFactory())],
+])('sweeping what is not used, %s', (_where, make) => {
+    const DAY = 24 * 60 * 60 * 1000;
+    const row = (key: string, createdAt: number): CachedEmbedding => ({ key, configId: 'c', textHash: key, dimensions: 1, vector: new Float32Array([1]), createdAt });
+
+    it('removes what was neither made nor read lately, and says how many', async () => {
+        const cache = make();
+        const now = Date.now();
+        await cache.putMany([row('old', now - 40 * DAY), row('read', now - 40 * DAY), row('new', now - DAY)]);
+        await cache.getMany(['read']);
+
+        await expect(cache.pruneUnused(now - 30 * DAY)).resolves.toBe(1);
+
+        expect([...(await cache.getMany(['old', 'read', 'new'])).keys()].sort()).toEqual(['new', 'read']);
+    });
+
+    it('marks a row at most once a day', async () => {
+        const cache = make();
+        const now = Date.now();
+        await cache.putMany([row('a', now - 2 * DAY), row('b', now)]);
+        await cache.getMany(['a', 'b']);
+        const first = await cache.getMany(['a', 'b']);
+        expect(first.get('a')!.usedAt).toBeGreaterThanOrEqual(now);
+        expect(first.get('b')!.usedAt).toBeUndefined();
+    });
+});
+
+describe('a cache that cannot be swept', () => {
+    it('is not an error', async () => {
+        const failing = { pruneUnused: async () => { throw new Error('no'); } } as unknown as EmbeddingCache;
+        await expect(tolerant(failing).pruneUnused(0)).resolves.toBe(0);
     });
 });

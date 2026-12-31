@@ -8,7 +8,14 @@ export interface CachedEmbedding {
     dimensions: number;
     vector: Float32Array;
     createdAt: number;
+    /** when it was last read, to the day; a row that was never read again has none */
+    usedAt?: number;
 }
+
+const DAY = 24 * 60 * 60 * 1000;
+// a row is not written at every read: once a day is as close as the sweep needs
+const isStaleMark = (row: CachedEmbedding, now: number) => now - (row.usedAt ?? row.createdAt) >= DAY;
+const lastUsed = (row: CachedEmbedding) => row.usedAt ?? row.createdAt;
 
 /**
  * The vectors that were already made, so that a text is embedded once and not at every load.
@@ -21,6 +28,8 @@ export interface EmbeddingCache {
     putMany(entries: CachedEmbedding[]): Promise<void>;
     /** removes the vectors of every configuration but these (a model that is no longer used), and says how many */
     pruneConfigs(keepConfigIds: string[]): Promise<number>;
+    /** removes the vectors that nothing has read since `before` (a text that was edited, a file that was removed), and says how many */
+    pruneUnused(before: number): Promise<number>;
     count(): Promise<number>;
     clear(): Promise<void>;
 }
@@ -58,6 +67,9 @@ export class MemoryEmbeddingCache implements EmbeddingCache {
         for(const key of keys){
             const row = this.rows.get(key);
             if(isValidRow(row, key)){
+                if(isStaleMark(row, Date.now())){
+                    row.usedAt = Date.now();
+                }
                 found.set(key, row);
             }
         }
@@ -75,6 +87,17 @@ export class MemoryEmbeddingCache implements EmbeddingCache {
         let removed = 0;
         for(const [key, row] of this.rows){
             if(!keep.has(row.configId)){
+                this.rows.delete(key);
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    async pruneUnused(before: number) {
+        let removed = 0;
+        for(const [key, row] of this.rows){
+            if(lastUsed(row) < before){
                 this.rows.delete(key);
                 removed++;
             }
@@ -161,10 +184,14 @@ export class IndexedDbEmbeddingCache implements EmbeddingCache {
                 bad.push(key);
             }
         }));
-        if(bad.length){
-            // what cannot be trusted is taken away, so that it is made again and not found again; the reading did not need to write
+        const now = Date.now();
+        const used = [...found.values()].filter((row) => isStaleMark(row, now));
+        if(bad.length || used.length){
+            // what cannot be trusted is taken away, so that it is made again and not found again, and what was read is marked so;
+            // the reading did not need to write
             const tx = db.transaction(STORE, 'readwrite');
             bad.forEach((key) => tx.objectStore(STORE).delete(key));
+            used.forEach((row) => tx.objectStore(STORE).put({ ...row, usedAt: now }));
             await finished(tx);
         }
         return found;
@@ -197,6 +224,30 @@ export class IndexedDbEmbeddingCache implements EmbeddingCache {
                 }
                 if(!keep.has(cursor.key as string)){
                     store.delete(cursor.primaryKey);
+                    removed++;
+                }
+                cursor.continue();
+            };
+            request.onerror = () => reject(request.error);
+        });
+        await finished(tx);
+        return removed;
+    }
+
+    async pruneUnused(before: number) {
+        const db = await this.open();
+        const tx = db.transaction(STORE, 'readwrite');
+        let removed = 0;
+        await new Promise<void>((resolve, reject) => {
+            const request = tx.objectStore(STORE).openCursor();
+            request.onsuccess = () => {
+                const cursor = request.result;
+                if(!cursor){
+                    resolve();
+                    return;
+                }
+                if(lastUsed(cursor.value as CachedEmbedding) < before){
+                    cursor.delete();
                     removed++;
                 }
                 cursor.continue();
@@ -246,6 +297,7 @@ export function tolerant(cache: EmbeddingCache, onError: (error: unknown) => voi
         getMany: (keys) => guard(() => cache.getMany(keys), new Map()),
         putMany: (entries) => guard(() => cache.putMany(entries), undefined),
         pruneConfigs: (keep) => guard(() => cache.pruneConfigs(keep), 0),
+        pruneUnused: (before) => guard(() => cache.pruneUnused(before), 0),
         count: () => guard(() => cache.count(), 0),
         clear: () => guard(() => cache.clear(), undefined),
     };
