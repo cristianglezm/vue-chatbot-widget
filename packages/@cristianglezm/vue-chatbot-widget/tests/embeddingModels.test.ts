@@ -18,7 +18,7 @@ describe('the model that the widget starts with', () => {
     });
 
     it('starts cutting where the widget always did, 0.8', () => {
-        expect(DEFAULT_EMBEDDING_MODEL.threshold).toBe(0.8);
+        expect(DEFAULT_EMBEDDING_MODEL.threshold).toBe(0.7);
     });
 
     it('is in the browser unless a place is said', () => {

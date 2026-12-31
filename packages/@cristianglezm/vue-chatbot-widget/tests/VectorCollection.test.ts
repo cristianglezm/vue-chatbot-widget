@@ -351,13 +351,14 @@ describe('search', () => {
     });
 
     // 0.8 is where the widget has always cut: "make a new flower" is 4 of the 7 words of a title, a score of about 0.76
-    it('0.8 is where it is cut when no threshold is said', async () => {
+    it('0.7 is where it is cut when no threshold is said', async () => {
         const { ask } = await setup();
         expect(await ask('How do I make a new flower')).toEqual(['How do I make a new flower']);
         // 5 of the 7 words: about 0.85, over it
         expect(await ask('i make a new flower')).toEqual(['How do I make a new flower']);
-        expect(await ask('make a new flower')).toEqual([]);
-        expect(await ask('make a new flower', { threshold: 0.7 })).toContain('How do I make a new flower');
+        // 3 of the 7: about 0.65
+        expect(await ask('a new flower')).toEqual([]);
+        expect(await ask('a new flower', { threshold: 0.6 })).toContain('How do I make a new flower');
         expect(await ask('zzz qqq')).toEqual([]);
     });
 

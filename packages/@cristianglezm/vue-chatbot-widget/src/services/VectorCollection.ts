@@ -37,7 +37,7 @@ export interface Match<T> {
 }
 
 export interface SearchOptions {
-    /** the least score that is a match; 0.8 if it is not said */
+    /** the least score that is a match; 0.7 if it is not said */
     threshold?: number;
     /** how many matches at most, not counting the items that are always there */
     maxResults?: number;
@@ -65,7 +65,7 @@ const DEFAULT_BATCH = 16;
  * is trained to spread them out gives 0.4 for texts that another gives 0.85), so this is where to start, not a value of the
  * collection: whoever uses a model measures it and says its own.
  */
-const DEFAULT_THRESHOLD = 0.8;
+const DEFAULT_THRESHOLD = 0.7;
 
 /**
  * The items of one kind (tools, documents) that can be searched by meaning.

@@ -209,7 +209,7 @@ describe('the options of a server', () => {
 
 describe('what is shared by both', () => {
     it.each([
-        ['0.55', 0.55], ['3', 1], ['-1', 0], ['', 0.8],
+        ['0.55', 0.55], ['3', 1], ['-1', 0], ['', 0.7],
     ])('keeps a threshold of "%s" as %d and says there is something to save', async (typed, kept) => {
         await show();
         await set('Embedding-threshold', typed);

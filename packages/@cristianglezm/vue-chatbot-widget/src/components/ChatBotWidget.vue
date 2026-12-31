@@ -364,7 +364,7 @@ const data = reactive({
     options: ChatBotStore.settings.loadOptions(ChatBotStore.settings.widgetKey, {
         generateSpeech: false,
         useEmbeddings: true,
-        threshold: 0.8,
+        threshold: 0.7,
         maxResults: '',
         maxToolRounds: 10,
     }),

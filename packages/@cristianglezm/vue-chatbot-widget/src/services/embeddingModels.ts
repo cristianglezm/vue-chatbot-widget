@@ -19,8 +19,8 @@ export interface EmbeddingModelPreset {
  * It is trained with "query: " and "passage: " before the texts, makes 384 numbers and is used with mean pooling and normalization.
  *
  * Its scores are not those of the chat model that the widget used before: its authors say that they are around 0.7 to 1.0 for
- * any pair of texts, also unrelated ones (a low temperature in training), so the 0.8 that the widget has always cut at lets a lot
- * through. It is the value to start with and it is to be measured on the tools and documents that are really used.
+ * any pair of texts, also unrelated ones (a low temperature in training), so a cut at 0.7 lets nearly
+ * everything through and the most results is what limits it. It is to be measured on the tools and documents that are really used.
  * `dtype` is the quantized weights; whether this repository has that file is found out when it is loaded.
  */
 export const MULTILINGUAL_E5_SMALL: EmbeddingModelPreset = {
@@ -36,7 +36,7 @@ export const MULTILINGUAL_E5_SMALL: EmbeddingModelPreset = {
         documentPrefix: 'passage: ',
         preprocessing: PREPROCESSING_VERSION,
     },
-    threshold: 0.8,
+    threshold: 0.7,
     maxTokens: 512,
 };
 
