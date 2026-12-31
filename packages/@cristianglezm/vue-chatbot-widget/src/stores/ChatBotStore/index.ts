@@ -89,6 +89,8 @@ type Asked = { role: string; content: string };
 let turn: Turn | null = null;
 // the next round of it, sent when the worker is done with this one
 let next: (() => void) | null = null;
+// the last turn, while a yes of the person can still take it up again: nothing else was said or went wrong since
+let latest: Turn | null = null;
 // the person stopped the tools: what the model is writing is not run
 let stopped = false;
 
@@ -107,6 +109,7 @@ const startTurn = (messages: Asked[], options: AskOptions, stream: boolean) => {
     stopped = false;
     useChatBotStore().toolStep = 0;
     turn = { messages, options, stream, rounds: 0, calls: new Set() };
+    latest = turn;
     dispatch(turn, messages);
 };
 const dropTurn = () => {
@@ -139,6 +142,28 @@ const goOn = (call: string, observation: string) => {
     }
 };
 
+// a turn that stopped for a confirmation goes on with what the command came to
+const resume = (waiting: Paused, observation: string) => {
+    const { paused, call } = waiting;
+    // once, and only while nothing else was said or went wrong
+    if(waiting.taken || paused !== latest){
+        return;
+    }
+    waiting.taken = true;
+    const answering = turn === paused;
+    turn = paused;
+    goOn(call, observation);
+    if(!answering){
+        // the turn had ended: the chat is taken again, unless the loop stops here
+        if(next){
+            channel.emit('ChatBotWidget#resume');
+            endRound();
+        }else{
+            turn = null;
+        }
+    }
+};
+
 // the worker is done: with the turn, unless there is another round
 const endRound = () => {
     const again = next;
@@ -153,17 +178,21 @@ const endRound = () => {
 };
 
 /** How what a result says is shown: the answer of a turn as the model's role, what comes later as `info`, which is not sent back. */
-interface Said { asked: number; role: MessageRole; reasoning?: string; call?: string }
+/** a turn that waits for the person to confirm what `call` asked */
+interface Paused { paused: Turn; call: string; taken?: boolean }
+interface Said { asked: number; role: MessageRole; reasoning?: string; call?: string; paused?: Paused }
 
-const tell = (result: unknown, { asked, role, reasoning, call }: Said) => {
+const tell = (result: unknown, { asked, role, reasoning, call, paused }: Said) => {
     // an executor can leave out what it has nothing to say about
     const { commandsToConfirm = [], textForUser = [], infoForUser = [], done, observation } = (result ?? {}) as ExecutorResult;
     if(asked !== conversation){
         return;
     }
     const chatbotStore = useChatBotStore();
+    // with one thing to confirm, the turn can go on after a yes
+    const wait = call !== undefined && turn && commandsToConfirm.length === 1 ? { paused: turn, call } : undefined;
     for(const toConfirm of commandsToConfirm){
-        channel.emit('ChatBotWidget#ConfirmModal', reporting(toConfirm as ConfirmRequest, asked));
+        channel.emit('ChatBotWidget#ConfirmModal', reporting(toConfirm as ConfirmRequest, asked, wait));
     }
     const text = [...textForUser].join("\n");
     if(text.trim() !== ""){
@@ -179,6 +208,10 @@ const tell = (result: unknown, { asked, role, reasoning, call }: Said) => {
     // what has to be confirmed is the person's to decide: the model is not asked to go on
     if(observation && call !== undefined && commandsToConfirm.length === 0){
         goOn(call, observation);
+    }
+    // (only the result of the command itself, not of what it reports later)
+    if(observation && paused && commandsToConfirm.length === 0){
+        resume(paused, observation);
     }
 };
 
@@ -197,12 +230,12 @@ const follow = (run: () => unknown, said: Said): Promise<void> | null => {
 };
 
 // a confirmed command says what it came to, the same way
-const reporting = (request: ConfirmRequest, asked: number) => {
+const reporting = (request: ConfirmRequest, asked: number, paused?: Paused) => {
     const { onConfirm } = request;
     if(typeof onConfirm !== 'function'){
         return request;
     }
-    return { ...request, onConfirm: () => { follow(() => onConfirm(), { asked, role: 'info' }); } };
+    return { ...request, onConfirm: () => { follow(() => onConfirm(), { asked, role: 'info', paused }); } };
 };
 
 wm.onResponse('chatbot', (data: ChatEvent) => {
@@ -222,6 +255,7 @@ wm.onResponse('chatbot', (data: ChatEvent) => {
                 wm.restartWorker('chatbot');
                 chatbotStore.isModelLoaded = false;
             }
+            latest = null;
             dropTurn();
             /// pending message done
             channel.emit('ChatBotWidget#done');
@@ -352,6 +386,9 @@ export const useChatBotStore = defineStore('ChatBotStore', {
             this.wm.registerFactory('chatbot', factory);
         },
         async addMessage(role: MessageRole, message: string, reasoning?: { text: string; status: string }){
+            if(role === 'user'){
+                latest = null;
+            }
             // the ids follow the clock (requestRegenerate compares them) and are unique,
             // several messages can be added in the same millisecond.
             const last = this.chatHistory.at(-1)?.id ?? 0;
@@ -378,6 +415,7 @@ export const useChatBotStore = defineStore('ChatBotStore', {
                 return;
             }
             stopped = true;
+            latest = null;
             send({ jobType: 'abort' });
             dropTurn();
             this.addMessage('info', 'Stopped.');

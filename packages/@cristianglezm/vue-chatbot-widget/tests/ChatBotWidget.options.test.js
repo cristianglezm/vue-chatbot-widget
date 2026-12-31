@@ -223,4 +223,17 @@ describe('ChatBotWidget: options, panels and config', () => {
             expect(h.sent(h.kokoro, 'reset')).toHaveLength(1);
         });
     });
+
+    describe('a turn that is taken up again', () => {
+        it('makes the chat busy, and shows what streams', async () => {
+            const wrapper = await h.mountWidget();
+            await h.open(wrapper);
+            expect(h.busy(wrapper)).toBe(false);
+            h.chatStore.channel.emit('ChatBotWidget#resume');
+            h.chatStore.channel.emit('ChatBotWidget#stream', 'going on');
+            await nextTick();
+            expect(h.busy(wrapper)).toBe(true);
+            expect(wrapper.text()).toContain('going on');
+        });
+    });
 });

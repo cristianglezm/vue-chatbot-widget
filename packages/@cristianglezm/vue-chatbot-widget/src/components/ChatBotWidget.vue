@@ -480,6 +480,8 @@ onMounted(() => {
     listen(ChatBotStore.channel, 'ChatBotWidget#stream', onStream);
     // what streamed was a tool call: the next round writes from the start
     listen(ChatBotStore.channel, 'ChatBotWidget#round', () => { chat.pendingMsg = ''; });
+    // a confirmed command goes on with its turn: the chat is busy again until it is done
+    listen(ChatBotStore.channel, 'ChatBotWidget#resume', () => { chat.processingMessage = true; });
     ChatBotStore.executor = props.executor;
     if(!props.editable && props.config === null){
         throw Error("props.config is null, if props.editable is false, you need to provide a valid props.config");

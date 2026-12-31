@@ -363,3 +363,117 @@ describe('the steps of the tools, and stopping them', () => {
         expect(store.toolStep).toBe(0);
     });
 });
+
+describe('a tool loop that waits for a confirmation', () => {
+    let store, worker, done, resumed, confirms, came;
+
+    beforeEach(async () => {
+        localStorage.clear();
+        const m = await freshStores();
+        store = m.useChatBotStore();
+        worker = new FakeWorker();
+        store.registerWorker(() => worker);
+        store.wm.ensureWorker('chatbot');
+        done = vi.fn();
+        resumed = vi.fn();
+        confirms = [];
+        came = { observation: 'deleted' };
+        store.channel.on('ChatBotWidget#done', done);
+        store.channel.on('ChatBotWidget#resume', resumed);
+        store.channel.on('ChatBotWidget#ConfirmModal', (c) => confirms.push(c));
+        store.isLocal = false;
+        store.executor = (call) => (call.startsWith('delete') ? { commandsToConfirm: [{ title: call, onConfirm: () => came }] } : { textForUser: [call] });
+        await store.addMessage('user', 'clean up');
+        await store.requestStreamingChat({});
+    });
+
+    const reply = (text) => {
+        worker.reply({ jobType: 'response', response: text });
+        worker.reply({ jobType: 'done' });
+    };
+    const asked = () => worker.posted.filter((job) => job.jobType === 'rStreaming');
+    const last = () => asked().at(-1).messages.slice(-2).map((m) => m.content);
+
+    it('goes on after a yes, with what came of it', () => {
+        reply('delete 1');
+        expect(done).toHaveBeenCalledOnce();
+        confirms[0].onConfirm();
+        expect(resumed).toHaveBeenCalledOnce();
+        expect(store.toolStep).toBe(1);
+        expect(last()).toEqual(['delete 1', '<tool_response>\ndeleted\n</tool_response>']);
+        reply('all clean');
+        expect(done).toHaveBeenCalledTimes(2);
+        expect(store.chatHistory.at(-1).content).toBe('all clean');
+        expect(store.toolStep).toBe(0);
+    });
+
+    it('waits for the promise of the command', async () => {
+        const work = gate();
+        came = work.promise;
+        reply('delete 1');
+        confirms[0].onConfirm();
+        expect(asked()).toHaveLength(1);
+        work.open({ observation: 'ok' });
+        await flush();
+        expect(asked()).toHaveLength(2);
+        expect(resumed).toHaveBeenCalledOnce();
+    });
+
+    it('a yes before the worker is done with the round is sent when it is', () => {
+        worker.reply({ jobType: 'response', response: 'delete 1' });
+        confirms[0].onConfirm();
+        expect(asked()).toHaveLength(1);
+        worker.reply({ jobType: 'done' });
+        expect(asked()).toHaveLength(2);
+        expect(done).not.toHaveBeenCalled();
+    });
+
+    it('keeps counting the steps and the calls across confirmations', () => {
+        reply('delete 1');
+        confirms[0].onConfirm();
+        reply('delete 2');
+        confirms[1].onConfirm();
+        expect(store.toolStep).toBe(2);
+        reply('delete 1');
+        confirms[2].onConfirm();
+        expect(asked()).toHaveLength(3);
+        expect(store.chatHistory.at(-1).content).toContain('same thing');
+        expect(resumed).toHaveBeenCalledTimes(2);
+    });
+
+    it('does not go on when the command has nothing to say to the model', () => {
+        came = { infoForUser: ['deleted'] };
+        reply('delete 1');
+        confirms[0].onConfirm();
+        expect(asked()).toHaveLength(1);
+        expect(resumed).not.toHaveBeenCalled();
+    });
+
+    it('does not go on with more than one thing to confirm', () => {
+        store.executor = () => ({ commandsToConfirm: [{ onConfirm: () => came }, { onConfirm: () => came }] });
+        reply('delete both');
+        confirms[0].onConfirm();
+        confirms[1].onConfirm();
+        expect(asked()).toHaveLength(1);
+    });
+
+    it('goes on once, however many times yes is said', () => {
+        reply('delete 1');
+        confirms[0].onConfirm();
+        confirms[0].onConfirm();
+        expect(asked()).toHaveLength(2);
+        expect(store.chatHistory.map((m) => m.role)).toEqual(['user']);
+    });
+
+    it.each([
+        ['another message was written', () => store.addMessage('user', 'never mind')],
+        ['the chat was cleared', () => store.clearMessages()],
+        ['the model failed', () => worker.reply({ jobType: 'error', error: 'bad' })],
+    ])('does not go on once %s', async (_what, happen) => {
+        reply('delete 1');
+        await happen();
+        confirms[0].onConfirm();
+        expect(asked()).toHaveLength(1);
+        expect(resumed).not.toHaveBeenCalled();
+    });
+});

@@ -268,9 +268,12 @@ const parseAndExecCommand = (answer) => ({
 Give an `observation` to tell the model what a tool came to: it is asked again with it, so it can call another tool or answer.
 The observation is wrapped in `<tool_response>`, is not shown, and is not kept for later messages; the model sees only the
 last one. Keep it short, ie: `selectSpecies: ok, species (2, 3)`. It stops when the model answers without one, asks for the
-same thing again, something has to be confirmed, or after "Max tool steps" (10 by default, an option of the person). While
+same thing again, or after "Max tool steps" (10 by default, an option of the person). While
 it goes on the chat says which step it is, with a button to stop it, which also ends the
 answer that is being written.
+
+With one command to confirm the loop waits: after a yes, an `observation` returned by its `onConfirm` takes it up again,
+unless something else was written meanwhile.
 
 The `onConfirm` of a command in `commandsToConfirm` can return a result, or a promise of one, the same way. What arrives after
 the chat was cleared is not shown.
